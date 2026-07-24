@@ -49,10 +49,12 @@ const loaders: Record<string, () => Promise<Record<string, unknown>[]>> = {
   orders: () => salesApi.listOrders(),
   challans: () => salesApi.listChallans(),
   returns: () => salesApi.listReturns(),
+  'credit-notes': () => salesApi.listCreditNotes(),
   invoices: () => salesApi.listInvoices().then((rows) => rows as unknown as Record<string, unknown>[]),
   'purchase-orders': () => purchaseApi.listOrders(),
   grn: () => purchaseApi.listGrn(),
   'purchase-invoices': () => purchaseApi.listInvoices(),
+  'purchase-returns': () => purchaseApi.listReturns(),
   received: () => paymentApi.listReceived().then((rows) => rows as unknown as Record<string, unknown>[]),
   'suppliers-payments': () => paymentApi.listSupplier().then((rows) => rows as unknown as Record<string, unknown>[]),
 }
@@ -67,6 +69,8 @@ function documentNumber(row: Record<string, unknown>) {
       row.paymentNumber ??
       row.challanNumber ??
       row.returnNumber ??
+      row.creditNoteNumber ??
+      row.noteNumber ??
       '—',
   )
 }
@@ -80,6 +84,8 @@ function documentDate(row: Record<string, unknown>) {
       row.challanDate ??
       row.receiptDate ??
       row.returnDate ??
+      row.creditNoteDate ??
+      row.noteDate ??
       '—',
   )
 }

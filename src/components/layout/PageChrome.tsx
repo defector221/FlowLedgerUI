@@ -37,10 +37,12 @@ export function ListPageShell({
 /** Card that fills remaining height; put search/filters in `toolbar`, table (or empty state) as children. */
 export function ListTablePanel({
   toolbar,
+  footer,
   children,
   className,
 }: {
   toolbar?: ReactNode
+  footer?: ReactNode
   children: ReactNode
   className?: string
 }) {
@@ -53,6 +55,7 @@ export function ListTablePanel({
     >
       {toolbar ? <div className="shrink-0 border-b border-slate-100 bg-white px-4 py-3">{toolbar}</div> : null}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+      {footer ? <div className="shrink-0">{footer}</div> : null}
     </Card>
   )
 }

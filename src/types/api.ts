@@ -961,8 +961,237 @@ export interface GlobalSearchResponse {
 
 export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE'
 export type JournalStatus = 'DRAFT' | 'POSTED' | 'REVERSED' | 'CANCELLED'
+export type VoucherStatus = 'DRAFT' | 'APPROVED' | 'POSTED' | 'CANCELLED' | 'REVERSED'
 export type VoucherType =
-  'JOURNAL' | 'SALES' | 'PURCHASE' | 'RECEIPT' | 'PAYMENT' | 'CONTRA' | 'CREDIT_NOTE' | 'DEBIT_NOTE'
+  | 'JOURNAL'
+  | 'SALES'
+  | 'PURCHASE'
+  | 'RECEIPT'
+  | 'PAYMENT'
+  | 'CONTRA'
+  | 'CREDIT_NOTE'
+  | 'DEBIT_NOTE'
+  | 'STOCK_TRANSFER'
+  | 'STOCK_ADJUSTMENT'
+  | 'PRODUCTION_ISSUE'
+  | 'PRODUCTION_RECEIPT'
+  | 'PAYROLL'
+  | 'ASSET_PURCHASE'
+  | 'DEPRECIATION'
+  | 'EXPENSE'
+  | 'OPENING_BALANCE'
+
+export interface VoucherLine {
+  id?: string
+  accountId: string
+  debit?: number | null
+  credit?: number | null
+  description?: string | null
+  costCenterId?: string | null
+  departmentId?: string | null
+  projectId?: string | null
+  warehouseId?: string | null
+  inventoryReference?: string | null
+  taxRateId?: string | null
+  taxAmount?: number | null
+  sortOrder?: number
+}
+
+export interface VoucherLineRequest {
+  accountId: string
+  debit?: number | null
+  credit?: number | null
+  description?: string | null
+  costCenterId?: string | null
+  departmentId?: string | null
+  projectId?: string | null
+  warehouseId?: string | null
+  inventoryReference?: string | null
+  taxRateId?: string | null
+  taxAmount?: number | null
+  sortOrder?: number | null
+}
+
+export interface Voucher {
+  id: string
+  branchId?: string | null
+  voucherNumber: string
+  voucherType: VoucherType
+  voucherDate: string
+  currencyCode?: string | null
+  exchangeRate?: number | null
+  referenceType?: string | null
+  referenceId?: string | null
+  narration?: string | null
+  status: VoucherStatus
+  totalDebit: number
+  totalCredit: number
+  posted: boolean
+  postedAt?: string | null
+  postedBy?: string | null
+  journalEntryId?: string | null
+  reversedVoucherId?: string | null
+  reversalOfId?: string | null
+  recurring?: boolean
+  recurringTemplateId?: string | null
+  recurrenceRule?: string | null
+  version?: number | null
+  lines: VoucherLine[]
+}
+
+export interface VoucherRequest {
+  branchId?: string | null
+  voucherType: VoucherType
+  voucherDate: string
+  currencyCode?: string | null
+  exchangeRate?: number | null
+  referenceType?: string | null
+  referenceId?: string | null
+  narration?: string | null
+  recurring?: boolean | null
+  recurringTemplateId?: string | null
+  recurrenceRule?: string | null
+  lines: VoucherLineRequest[]
+}
+
+export interface VoucherPostingResult {
+  voucherId: string
+  journalEntryId?: string | null
+  status: VoucherStatus
+  message?: string | null
+}
+
+export interface Branch {
+  id: string
+  code: string
+  name: string
+  addressLine1?: string | null
+  city?: string | null
+  state?: string | null
+  postalCode?: string | null
+  country?: string | null
+  active: boolean
+  defaultBranch: boolean
+}
+
+export interface BranchRequest {
+  code: string
+  name: string
+  addressLine1?: string | null
+  city?: string | null
+  state?: string | null
+  postalCode?: string | null
+  country?: string | null
+  active?: boolean | null
+  defaultBranch?: boolean | null
+}
+
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+
+export interface ApprovalAction {
+  id: string
+  levelNumber: number
+  action: string
+  actorId?: string | null
+  actedAt?: string | null
+  remarks?: string | null
+}
+
+export interface ApprovalInstance {
+  id: string
+  entityType: string
+  entityId: string
+  status: ApprovalStatus
+  currentLevel: number
+  totalLevels: number
+  requestedBy?: string | null
+  requestedAt?: string | null
+  decidedBy?: string | null
+  decidedAt?: string | null
+  amount?: number | null
+  remarks?: string | null
+  actions?: ApprovalAction[]
+}
+
+export interface ApprovalDefinition {
+  id: string
+  entityType: string
+  name: string
+  active: boolean
+  levelsJson?: string | null
+  minAmount?: number | null
+  maxAmount?: number | null
+}
+
+export interface DocumentAttachment {
+  id: string
+  fileName: string
+  [key: string]: unknown
+}
+
+export interface DocumentComment {
+  id: string
+  entityType: string
+  entityId: string
+  parentId?: string | null
+  body: string
+  authorId: string
+  createdAt?: string | null
+  deletedAt?: string | null
+}
+
+export interface DocumentTag {
+  id: string
+  entityType: string
+  entityId: string
+  tag: string
+}
+
+export interface DocumentHistoryEntry {
+  id: string
+  entityType: string
+  entityId: string
+  eventType: string
+  summary: string
+  detailJson?: string | null
+  actorId?: string | null
+  occurredAt: string
+  correlationId?: string | null
+}
+
+export interface GlLineResponse {
+  journalEntryId: string
+  entryNumber: string
+  entryDate: string
+  accountId: string
+  accountCode?: string | null
+  accountName?: string | null
+  description?: string | null
+  debitAmount: number
+  creditAmount: number
+}
+
+export type FiscalYearStatus = 'OPEN' | 'CLOSED' | 'LOCKED'
+export type PeriodStatus = 'OPEN' | 'CLOSED' | 'LOCKED'
+
+export interface FiscalYearResponse {
+  id: string
+  name: string
+  startDate: string
+  endDate: string
+  status: FiscalYearStatus
+  current: boolean
+}
+
+export interface PeriodResponse {
+  id: string
+  fiscalYearId: string
+  periodNumber: number
+  name: string
+  startDate: string
+  endDate: string
+  status: PeriodStatus
+}
 
 export interface AccountRequest {
   accountCode: string
@@ -1126,6 +1355,69 @@ export interface AccountingDashboardResponse {
   netProfitMtd: number
   journalCountMtd: number
   unbalancedJournals: number
+}
+
+export interface DayBookEntry {
+  id: string
+  documentNumber: string
+  documentDate: string
+  documentType: string
+  description?: string | null
+  source: string
+  totalDebit: number
+  totalCredit: number
+}
+
+export interface DayBookResponse {
+  fromDate?: string | null
+  toDate?: string | null
+  sourceType: string
+  entries: DayBookEntry[]
+  totalDebit: number
+  totalCredit: number
+  entryCount: number
+}
+
+export interface CashBookLine {
+  journalEntryId: string
+  entryNumber: string
+  entryDate: string
+  accountId: string
+  accountCode?: string | null
+  accountName?: string | null
+  description?: string | null
+  debitAmount: number
+  creditAmount: number
+  runningBalance: number
+}
+
+export interface CashBookResponse {
+  fromDate?: string | null
+  toDate?: string | null
+  bookType: string
+  openingBalance: number
+  lines: CashBookLine[]
+  totalDebit: number
+  totalCredit: number
+  closingBalance: number
+}
+
+export interface CashFlowSection {
+  name: string
+  items: Array<{ name: string; amount: number }>
+  total: number
+}
+
+export interface CashFlowResponse {
+  fromDate?: string | null
+  toDate?: string | null
+  netProfit: number
+  operating: CashFlowSection
+  workingCapital: CashFlowSection
+  netCashFromOperations: number
+  openingCash: number
+  closingCash: number
+  netChangeInCash: number
 }
 
 export interface InitializeAccountingResponse {

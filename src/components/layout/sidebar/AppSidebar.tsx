@@ -669,7 +669,7 @@ export function AppSidebar({
                 </button>
                 <button
                   type="button"
-                  onClick={() => go('/settings/profile')}
+                  onClick={() => go('/help')}
                   className="flex h-10 w-full items-center gap-3 rounded-[10px] px-4 text-sm font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
                 >
                   <HelpCircle className="size-[18px]" />
@@ -717,6 +717,10 @@ export function AppSidebar({
                 <DropdownMenuItem onSelect={() => go('/settings/profile')}>
                   <UserRound className="size-4 text-slate-500" />
                   Profile settings
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => go('/help')}>
+                  <HelpCircle className="size-4 text-slate-500" />
+                  Help & support
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => go('/settings/password')}>
                   <KeyRound className="size-4 text-slate-500" />

@@ -354,6 +354,109 @@ export const salesApi = {
     api.post('/sales/credit-notes', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
 }
 
+export const voucherApi = {
+  list: (params?: {
+    type?: import('@/types/api').VoucherType
+    status?: import('@/types/api').VoucherStatus
+    from?: string
+    to?: string
+    search?: string
+    branchId?: string
+    page?: number
+    size?: number
+  }) => api.get('/vouchers', { params }).then((r) => unwrapPageResponse<import('@/types/api').Voucher>(r)),
+  get: (id: string) => api.get(`/vouchers/${id}`).then((r) => unwrapApi<import('@/types/api').Voucher>(r)),
+  create: (payload: import('@/types/api').VoucherRequest) =>
+    api.post('/vouchers', payload).then((r) => unwrapApi<import('@/types/api').Voucher>(r)),
+  update: (id: string, payload: import('@/types/api').VoucherRequest) =>
+    api.put(`/vouchers/${id}`, payload).then((r) => unwrapApi<import('@/types/api').Voucher>(r)),
+  approve: (id: string) => api.post(`/vouchers/${id}/approve`).then((r) => unwrapApi<import('@/types/api').Voucher>(r)),
+  post: (id: string) =>
+    api.post(`/vouchers/${id}/post`).then((r) => unwrapApi<import('@/types/api').VoucherPostingResult>(r)),
+  reverse: (id: string) =>
+    api.post(`/vouchers/${id}/reverse`).then((r) => unwrapApi<import('@/types/api').VoucherPostingResult>(r)),
+  cancel: (id: string) => api.post(`/vouchers/${id}/cancel`).then((r) => unwrapApi<import('@/types/api').Voucher>(r)),
+  duplicate: (id: string) =>
+    api.post(`/vouchers/${id}/duplicate`).then((r) => unwrapApi<import('@/types/api').Voucher>(r)),
+}
+
+export const branchApi = {
+  list: () => api.get('/branches').then((r) => unwrapList<import('@/types/api').Branch>(r)),
+  get: (id: string) => api.get(`/branches/${id}`).then((r) => unwrapApi<import('@/types/api').Branch>(r)),
+  create: (payload: import('@/types/api').BranchRequest) =>
+    api.post('/branches', payload).then((r) => unwrapApi<import('@/types/api').Branch>(r)),
+  update: (id: string, payload: import('@/types/api').BranchRequest) =>
+    api.put(`/branches/${id}`, payload).then((r) => unwrapApi<import('@/types/api').Branch>(r)),
+}
+
+export const approvalApi = {
+  inbox: (params?: { status?: import('@/types/api').ApprovalStatus; page?: number; size?: number }) =>
+    api.get('/approvals', { params }).then((r) => unwrapPageResponse<import('@/types/api').ApprovalInstance>(r)),
+  get: (id: string) => api.get(`/approvals/${id}`).then((r) => unwrapApi<import('@/types/api').ApprovalInstance>(r)),
+  submit: (payload: { entityType: string; entityId: string; amount?: number; remarks?: string }) =>
+    api.post('/approvals/submit', payload).then((r) => unwrapApi<import('@/types/api').ApprovalInstance>(r)),
+  approve: (id: string, remarks?: string) =>
+    api
+      .post(`/approvals/${id}/approve`, remarks?.trim() ? { remarks: remarks.trim() } : {})
+      .then((r) => unwrapApi<import('@/types/api').ApprovalInstance>(r)),
+  reject: (id: string, remarks?: string) =>
+    api
+      .post(`/approvals/${id}/reject`, remarks?.trim() ? { remarks: remarks.trim() } : {})
+      .then((r) => unwrapApi<import('@/types/api').ApprovalInstance>(r)),
+  cancel: (id: string, remarks?: string) =>
+    api
+      .post(`/approvals/${id}/cancel`, remarks?.trim() ? { remarks: remarks.trim() } : {})
+      .then((r) => unwrapApi<import('@/types/api').ApprovalInstance>(r)),
+  listDefinitions: (entityType: string) =>
+    api
+      .get('/approvals/definitions', { params: { entityType } })
+      .then((r) => unwrapList<import('@/types/api').ApprovalDefinition>(r)),
+  createDefinition: (payload: {
+    entityType: string
+    name: string
+    levelsJson?: string
+    minAmount?: number
+    maxAmount?: number
+    active?: boolean
+  }) => api.post('/approvals/definitions', payload).then((r) => unwrapApi<import('@/types/api').ApprovalDefinition>(r)),
+}
+
+export const documentCollabApi = {
+  listAttachments: (entityType: string, entityId: string) =>
+    api
+      .get('/documents/attachments', { params: { entityType, entityId } })
+      .then((r) => unwrapList<import('@/types/api').DocumentAttachment>(r)),
+  uploadAttachment: (entityType: string, entityId: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api
+      .post('/documents/attachments', form, {
+        params: { entityType, entityId },
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => unwrapApi<import('@/types/api').DocumentAttachment>(r))
+  },
+  deleteAttachment: (id: string) => api.delete(`/documents/attachments/${id}`),
+  listComments: (entityType: string, entityId: string) =>
+    api
+      .get('/documents/comments', { params: { entityType, entityId } })
+      .then((r) => unwrapList<import('@/types/api').DocumentComment>(r)),
+  addComment: (payload: { entityType: string; entityId: string; body: string; parentId?: string | null }) =>
+    api.post('/documents/comments', payload).then((r) => unwrapApi<import('@/types/api').DocumentComment>(r)),
+  listTags: (entityType: string, entityId: string) =>
+    api
+      .get('/documents/tags', { params: { entityType, entityId } })
+      .then((r) => unwrapList<import('@/types/api').DocumentTag>(r)),
+  addTag: (payload: { entityType: string; entityId: string; tag: string }) =>
+    api.post('/documents/tags', payload).then((r) => unwrapApi<import('@/types/api').DocumentTag>(r)),
+  removeTag: (entityType: string, entityId: string, tag: string) =>
+    api.delete('/documents/tags', { params: { entityType, entityId, tag } }),
+  timeline: (entityType: string, entityId: string) =>
+    api
+      .get('/document-history', { params: { entityType, entityId } })
+      .then((r) => unwrapList<import('@/types/api').DocumentHistoryEntry>(r)),
+}
+
 export const purchaseApi = {
   listOrders: () => api.get('/purchases/orders').then((r) => unwrapList<Record<string, unknown>>(r)),
   getOrder: (id: string) => api.get(`/purchases/orders/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
@@ -1105,7 +1208,9 @@ export const accountingApi = {
     api.put(`/accounting/accounts/${id}`, payload).then((r) => unwrapApi<import('@/types/api').AccountResponse>(r)),
   deleteAccount: (id: string) => api.delete(`/accounting/accounts/${id}`),
   listJournals: (params?: Record<string, string | number | undefined>) =>
-    api.get('/accounting/journals', { params }).then((r) => unwrapPage<import('@/types/api').JournalResponse>(r)),
+    api
+      .get('/accounting/journals', { params })
+      .then((r) => unwrapPageResponse<import('@/types/api').JournalResponse>(r)),
   getJournal: (id: string) =>
     api.get(`/accounting/journals/${id}`).then((r) => unwrapApi<import('@/types/api').JournalResponse>(r)),
   createJournal: (payload: import('@/types/api').JournalRequest) =>
@@ -1142,12 +1247,48 @@ export const accountingApi = {
     api
       .get('/accounting/reports/gst-summary', { params })
       .then((r) => unwrapApi<import('@/types/api').GstSummaryResponse>(r)),
+  generalLedger: (params?: Record<string, string>) =>
+    api
+      .get('/accounting/reports/general-ledger', { params })
+      .then((r) => unwrapList<import('@/types/api').GlLineResponse>(r)),
+  dayBook: (params?: Record<string, string>) =>
+    api
+      .get('/accounting/reports/day-book', { params })
+      .then((r) => unwrapApi<import('@/types/api').DayBookResponse>(r)),
+  cashBook: (params?: Record<string, string>) =>
+    api
+      .get('/accounting/reports/cash-book', { params })
+      .then((r) => unwrapApi<import('@/types/api').CashBookResponse>(r)),
+  bankBook: (params?: Record<string, string>) =>
+    api
+      .get('/accounting/reports/bank-book', { params })
+      .then((r) => unwrapApi<import('@/types/api').CashBookResponse>(r)),
+  cashFlow: (params?: Record<string, string>) =>
+    api
+      .get('/accounting/reports/cash-flow', { params })
+      .then((r) => unwrapApi<import('@/types/api').CashFlowResponse>(r)),
   integrityCheck: () =>
     api
       .get('/accounting/reports/integrity-check')
       .then((r) =>
         unwrapApi<{ healthy: boolean; issues: Array<{ code: string; message: string; journalEntryId?: string }> }>(r),
       ),
+  listFiscalYears: () =>
+    api.get('/accounting/fiscal-years').then((r) => unwrapList<import('@/types/api').FiscalYearResponse>(r)),
+  createFiscalYear: (payload: { name: string; startDate: string; endDate: string }) =>
+    api.post('/accounting/fiscal-years', payload).then((r) => unwrapApi<import('@/types/api').FiscalYearResponse>(r)),
+  listPeriods: (fiscalYearId: string) =>
+    api
+      .get(`/accounting/fiscal-years/${fiscalYearId}/periods`)
+      .then((r) => unwrapList<import('@/types/api').PeriodResponse>(r)),
+  closeFiscalYear: (id: string) =>
+    api
+      .post(`/accounting/fiscal-years/${id}/close`)
+      .then((r) => unwrapApi<import('@/types/api').FiscalYearResponse>(r)),
+  closePeriod: (id: string) =>
+    api.post(`/accounting/periods/${id}/close`).then((r) => unwrapApi<import('@/types/api').PeriodResponse>(r)),
+  lockPeriod: (id: string) =>
+    api.post(`/accounting/periods/${id}/lock`).then((r) => unwrapApi<import('@/types/api').PeriodResponse>(r)),
 }
 
 export type AiHealth = {

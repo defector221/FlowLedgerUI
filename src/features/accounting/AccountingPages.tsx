@@ -28,6 +28,7 @@ import {
 import { toast } from 'sonner'
 import { accountingApi } from '@/services/api'
 import { getApiErrorMessage } from '@/lib/api-error'
+import { PaginationControls } from '@/components/ui/PaginationControls'
 import { currency } from '@/lib/utils'
 import {
   PageHeader,
@@ -48,11 +49,19 @@ import {
   SelectItem,
   SelectTrigger,
   Table,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@/components/ui'
 import type {
   AccountResponse,
   AccountingDashboardResponse,
   BalanceSheetResponse,
+  CashBookResponse,
+  CashFlowResponse,
+  DayBookResponse,
+  GlLineResponse,
   GstSummaryResponse,
   JournalLineRequest,
   JournalResponse,
@@ -74,6 +83,87 @@ const CHART = {
 
 function money(n?: number | null) {
   return currency(Number(n ?? 0))
+}
+
+function MoneyBookPanel({
+  title,
+  book,
+  loading,
+  from,
+  to,
+}: {
+  title: string
+  book?: CashBookResponse
+  loading: boolean
+  from: string
+  to: string
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <SectionTitle
+          title={title}
+          detail={
+            book
+              ? `Opening ${money(book.openingBalance)} · Closing ${money(book.closingBalance)} · ${(book.lines ?? []).length} lines`
+              : `${from} to ${to}`
+          }
+        />
+      </CardHeader>
+      <CardContent className="p-0">
+        {loading ? (
+          <p className="p-5 text-sm text-slate-500">Loading {title.toLowerCase()}…</p>
+        ) : (
+          <Table>
+            <thead>
+              <tr className="text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
+                <th className="px-5 py-3 font-semibold">Date</th>
+                <th className="px-5 py-3 font-semibold">Entry</th>
+                <th className="px-5 py-3 font-semibold">Account</th>
+                <th className="px-5 py-3 font-semibold">Description</th>
+                <th className="px-5 py-3 text-right font-semibold">Debit</th>
+                <th className="px-5 py-3 text-right font-semibold">Credit</th>
+                <th className="px-5 py-3 text-right font-semibold">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(book?.lines ?? []).map((row, idx) => (
+                <tr
+                  key={`${row.journalEntryId}-${row.accountId}-${idx}`}
+                  className="border-t border-slate-100 text-[0.875rem]"
+                >
+                  <td className="px-5 py-3 text-slate-600">{row.entryDate}</td>
+                  <td className="px-5 py-3">
+                    <Link
+                      className="font-semibold text-teal-700 hover:underline"
+                      to={`/accounting/journals/${row.journalEntryId}`}
+                    >
+                      {row.entryNumber}
+                    </Link>
+                  </td>
+                  <td className="px-5 py-3">
+                    <span className="font-mono text-[0.75rem] text-slate-500">{row.accountCode}</span>{' '}
+                    <span className="font-medium">{row.accountName}</span>
+                  </td>
+                  <td className="px-5 py-3 text-slate-600">{row.description ?? '—'}</td>
+                  <td className="px-5 py-3 text-right tabular-nums">{money(row.debitAmount)}</td>
+                  <td className="px-5 py-3 text-right tabular-nums">{money(row.creditAmount)}</td>
+                  <td className="px-5 py-3 text-right tabular-nums font-medium">{money(row.runningBalance)}</td>
+                </tr>
+              ))}
+              {!(book?.lines ?? []).length && (
+                <tr>
+                  <td colSpan={7} className="py-16 text-center text-sm text-slate-500">
+                    No {title.toLowerCase()} lines in this date range.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 function isoDate(d: Date) {
@@ -386,14 +476,18 @@ export function AccountingDashboardPage() {
 }
 
 export function JournalsPage() {
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(20)
   const {
-    data = [],
+    data,
     refetch,
     isLoading,
+    isFetching,
   } = useQuery({
-    queryKey: ['accounting', 'journals'],
-    queryFn: () => accountingApi.listJournals({ size: 50 }) as Promise<JournalResponse[]>,
+    queryKey: ['accounting', 'journals', page, size],
+    queryFn: () => accountingApi.listJournals({ page, size }),
   })
+  const rows = data?.content ?? []
   return (
     <ListPageShell
       header={
@@ -416,7 +510,22 @@ export function JournalsPage() {
         />
       }
     >
-      <ListTablePanel>
+      <ListTablePanel
+        footer={
+          <PaginationControls
+            page={page}
+            size={size}
+            totalElements={data?.totalElements ?? 0}
+            totalPages={data?.totalPages ?? 0}
+            busy={isFetching}
+            onPageChange={setPage}
+            onSizeChange={(next) => {
+              setSize(next)
+              setPage(0)
+            }}
+          />
+        }
+      >
         {isLoading ? (
           <ListPanelMessage>
             <p className="text-sm text-slate-500">Loading…</p>
@@ -434,7 +543,7 @@ export function JournalsPage() {
               </tr>
             </thead>
             <tbody>
-              {data.map((j) => (
+              {rows.map((j) => (
                 <tr key={j.id} className="border-t border-slate-100 text-[0.875rem]">
                   <td className="px-5 py-3">
                     <Link className="font-semibold text-teal-700 hover:underline" to={`/accounting/journals/${j.id}`}>
@@ -452,7 +561,7 @@ export function JournalsPage() {
                   <td className="px-5 py-3 text-right tabular-nums">{money(j.totalCredit)}</td>
                 </tr>
               ))}
-              {!data.length && (
+              {!rows.length && (
                 <tr>
                   <td colSpan={6} className="py-16 text-center text-sm text-slate-500">
                     No journals found.
@@ -795,6 +904,26 @@ export function AccountingReportsPage() {
     queryKey: ['accounting', 'gst', from, to],
     queryFn: () => accountingApi.gstSummary(params) as Promise<GstSummaryResponse>,
   })
+  const gl = useQuery({
+    queryKey: ['accounting', 'gl', from, to],
+    queryFn: () => accountingApi.generalLedger(params) as Promise<GlLineResponse[]>,
+  })
+  const dayBook = useQuery({
+    queryKey: ['accounting', 'day-book', from, to],
+    queryFn: () => accountingApi.dayBook(params) as Promise<DayBookResponse>,
+  })
+  const cashBook = useQuery({
+    queryKey: ['accounting', 'cash-book', from, to],
+    queryFn: () => accountingApi.cashBook(params) as Promise<CashBookResponse>,
+  })
+  const bankBook = useQuery({
+    queryKey: ['accounting', 'bank-book', from, to],
+    queryFn: () => accountingApi.bankBook(params) as Promise<CashBookResponse>,
+  })
+  const cashFlow = useQuery({
+    queryKey: ['accounting', 'cash-flow', from, to],
+    queryFn: () => accountingApi.cashFlow(params) as Promise<CashFlowResponse>,
+  })
 
   const fySlices = useMemo(() => indianFySlices(from, to), [from, to])
   const yearlyPl = useQueries({
@@ -806,7 +935,18 @@ export function AccountingReportsPage() {
 
   const runAll = async () => {
     try {
-      await Promise.all([tb.refetch(), pl.refetch(), bs.refetch(), gst.refetch(), ...yearlyPl.map((q) => q.refetch())])
+      await Promise.all([
+        tb.refetch(),
+        pl.refetch(),
+        bs.refetch(),
+        gst.refetch(),
+        gl.refetch(),
+        dayBook.refetch(),
+        cashBook.refetch(),
+        bankBook.refetch(),
+        cashFlow.refetch(),
+        ...yearlyPl.map((q) => q.refetch()),
+      ])
       toast.success('Reports refreshed')
     } catch (e) {
       toast.error(getApiErrorMessage(e))
@@ -899,292 +1039,506 @@ export function AccountingReportsPage() {
         </CardContent>
       </Card>
 
-      {/* KPI strip */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: 'Total sales / income', value: pl.data?.totalIncome, icon: IndianRupee },
-          { label: 'Total expenses', value: pl.data?.totalExpenses, icon: TrendingUp },
-          { label: 'Net profit', value: pl.data?.netProfit, icon: Scale },
-          { label: 'Net GST payable', value: gst.data?.netPayable, icon: Receipt },
-        ].map((m) => (
-          <Card key={m.label} className="metric-card">
-            <CardContent className="p-5">
-              <div className="flex justify-between">
-                <p className="text-[0.8rem] font-medium text-slate-500">{m.label}</p>
-                <span className="grid size-8 place-items-center rounded-xl bg-teal-50 text-teal-700">
-                  <m.icon className="size-4" />
-                </span>
+      <Tabs defaultValue="overview" className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="day-book">Day book</TabsTrigger>
+          <TabsTrigger value="cash-book">Cash book</TabsTrigger>
+          <TabsTrigger value="bank-book">Bank book</TabsTrigger>
+          <TabsTrigger value="cash-flow">Cash flow</TabsTrigger>
+          <TabsTrigger value="general-ledger">General ledger</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="space-y-6">
+          {/* KPI strip */}
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              { label: 'Total sales / income', value: pl.data?.totalIncome, icon: IndianRupee },
+              { label: 'Total expenses', value: pl.data?.totalExpenses, icon: TrendingUp },
+              { label: 'Net profit', value: pl.data?.netProfit, icon: Scale },
+              { label: 'Net GST payable', value: gst.data?.netPayable, icon: Receipt },
+            ].map((m) => (
+              <Card key={m.label} className="metric-card">
+                <CardContent className="p-5">
+                  <div className="flex justify-between">
+                    <p className="text-[0.8rem] font-medium text-slate-500">{m.label}</p>
+                    <span className="grid size-8 place-items-center rounded-xl bg-teal-50 text-teal-700">
+                      <m.icon className="size-4" />
+                    </span>
+                  </div>
+                  <p className="font-display mt-2 text-[1.35rem] font-semibold tracking-tight text-slate-900">
+                    {money(m.value as number)}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+
+          {/* Year-by-year P&L */}
+          <section className="grid gap-4 lg:grid-cols-2">
+            <Card className="min-w-0">
+              <CardHeader>
+                <SectionTitle
+                  title="Income by financial year"
+                  detail="Taxable revenue / sales totals per Indian FY (Apr–Mar)"
+                />
+              </CardHeader>
+              <CardContent>
+                <div className="h-72 min-w-0">
+                  {salesByYear.some((r) => r.amount !== 0) ? (
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                      <BarChart data={salesByYear} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                        <CartesianGrid vertical={false} stroke="#e2e8f0" />
+                        <XAxis
+                          dataKey="year"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#64748b', fontSize: 12 }}
+                        />
+                        <YAxis
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#94a3b8', fontSize: 11 }}
+                          width={64}
+                          tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
+                        />
+                        <Tooltip content={<ChartTooltip />} />
+                        <Bar dataKey="amount" name="Income" fill={CHART.teal} radius={[8, 8, 0, 0]} barSize={36} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <p className="grid h-full place-items-center text-sm text-slate-500">No sales posted in range</p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="min-w-0">
+              <CardHeader>
+                <SectionTitle title="Expenses by financial year" detail="Purchase and operating costs per Indian FY" />
+              </CardHeader>
+              <CardContent>
+                <div className="h-72 min-w-0">
+                  {expenseByYear.some((r) => r.amount !== 0) ? (
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                      <BarChart data={expenseByYear} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                        <CartesianGrid vertical={false} stroke="#e2e8f0" />
+                        <XAxis
+                          dataKey="year"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#64748b', fontSize: 12 }}
+                        />
+                        <YAxis
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#94a3b8', fontSize: 11 }}
+                          width={64}
+                          tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
+                        />
+                        <Tooltip content={<ChartTooltip />} />
+                        <Bar dataKey="amount" name="Expenses" fill={CHART.rose} radius={[8, 8, 0, 0]} barSize={36} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <p className="grid h-full place-items-center text-sm text-slate-500">No expenses posted in range</p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </section>
+
+          <Card className="min-w-0">
+            <CardHeader>
+              <SectionTitle
+                title="Income vs expenses by year"
+                detail="Side-by-side comparison across financial years in range"
+              />
+            </CardHeader>
+            <CardContent>
+              <div className="h-72 min-w-0">
+                {plByYear.some((r) => r.income !== 0 || r.expenses !== 0) ? (
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <BarChart data={plByYear} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid vertical={false} stroke="#e2e8f0" />
+                      <XAxis
+                        dataKey="year"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: '#64748b', fontSize: 12 }}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: '#94a3b8', fontSize: 11 }}
+                        width={64}
+                        tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
+                      />
+                      <Tooltip content={<ChartTooltip />} />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="income" name="Income" fill={CHART.teal} radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="expenses" name="Expenses" fill={CHART.rose} radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="profit" name="Net profit" fill={CHART.emerald} radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <p className="grid h-full place-items-center text-sm text-slate-500">No P&L activity in range</p>
+                )}
               </div>
-              <p className="font-display mt-2 text-[1.35rem] font-semibold tracking-tight text-slate-900">
-                {money(m.value as number)}
-              </p>
             </CardContent>
           </Card>
-        ))}
-      </section>
 
-      {/* Year-by-year P&L */}
-      <section className="grid gap-4 lg:grid-cols-2">
-        <Card className="min-w-0">
-          <CardHeader>
-            <SectionTitle
-              title="Income by financial year"
-              detail="Taxable revenue / sales totals per Indian FY (Apr–Mar)"
-            />
-          </CardHeader>
-          <CardContent>
-            <div className="h-72 min-w-0">
-              {salesByYear.some((r) => r.amount !== 0) ? (
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart data={salesByYear} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke="#e2e8f0" />
-                    <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      width={64}
-                      tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
-                    />
-                    <Tooltip content={<ChartTooltip />} />
-                    <Bar dataKey="amount" name="Income" fill={CHART.teal} radius={[8, 8, 0, 0]} barSize={36} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <p className="grid h-full place-items-center text-sm text-slate-500">No sales posted in range</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+          {/* Account mix within selected range */}
+          <section className="grid gap-4 lg:grid-cols-2">
+            <Card className="min-w-0">
+              <CardHeader>
+                <SectionTitle title="Sales & income by account" detail="Account mix for the full selected date range" />
+              </CardHeader>
+              <CardContent>
+                <MetricBars
+                  emptyLabel="No sales posted in range"
+                  rows={salesBars.map((r) => ({ name: r.name, amount: r.amount, color: CHART.teal }))}
+                />
+              </CardContent>
+            </Card>
 
-        <Card className="min-w-0">
-          <CardHeader>
-            <SectionTitle title="Expenses by financial year" detail="Purchase and operating costs per Indian FY" />
-          </CardHeader>
-          <CardContent>
-            <div className="h-72 min-w-0">
-              {expenseByYear.some((r) => r.amount !== 0) ? (
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart data={expenseByYear} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke="#e2e8f0" />
-                    <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      width={64}
-                      tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
-                    />
-                    <Tooltip content={<ChartTooltip />} />
-                    <Bar dataKey="amount" name="Expenses" fill={CHART.rose} radius={[8, 8, 0, 0]} barSize={36} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <p className="grid h-full place-items-center text-sm text-slate-500">No expenses posted in range</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </section>
+            <Card className="min-w-0">
+              <CardHeader>
+                <SectionTitle title="Expenses by account" detail="Account mix for the full selected date range" />
+              </CardHeader>
+              <CardContent>
+                <MetricBars
+                  emptyLabel="No expenses posted in range"
+                  rows={expenseBars.map((r) => ({ name: r.name, amount: r.amount, color: CHART.rose }))}
+                />
+              </CardContent>
+            </Card>
+          </section>
 
-      <Card className="min-w-0">
-        <CardHeader>
-          <SectionTitle
-            title="Income vs expenses by year"
-            detail="Side-by-side comparison across financial years in range"
-          />
-        </CardHeader>
-        <CardContent>
-          <div className="h-72 min-w-0">
-            {plByYear.some((r) => r.income !== 0 || r.expenses !== 0) ? (
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <BarChart data={plByYear} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    width={64}
-                    tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
-                  />
-                  <Tooltip content={<ChartTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="income" name="Income" fill={CHART.teal} radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="expenses" name="Expenses" fill={CHART.rose} radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="profit" name="Net profit" fill={CHART.emerald} radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <p className="grid h-full place-items-center text-sm text-slate-500">No P&L activity in range</p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+          <section className="grid gap-4 lg:grid-cols-3">
+            <Card className="min-w-0">
+              <CardHeader>
+                <SectionTitle title="P&L snapshot" detail="Income vs expense vs profit" />
+              </CardHeader>
+              <CardContent>
+                <MetricBars
+                  emptyLabel="No P&L activity in this date range"
+                  rows={plCompare.map((r) => ({ name: r.name, amount: r.amount, color: r.fill }))}
+                />
+              </CardContent>
+            </Card>
 
-      {/* Account mix within selected range */}
-      <section className="grid gap-4 lg:grid-cols-2">
-        <Card className="min-w-0">
-          <CardHeader>
-            <SectionTitle title="Sales & income by account" detail="Account mix for the full selected date range" />
-          </CardHeader>
-          <CardContent>
-            <MetricBars
-              emptyLabel="No sales posted in range"
-              rows={salesBars.map((r) => ({ name: r.name, amount: r.amount, color: CHART.teal }))}
-            />
-          </CardContent>
-        </Card>
+            <Card className="min-w-0">
+              <CardHeader>
+                <SectionTitle title="GST components" detail="Output vs input CGST / SGST / IGST" />
+              </CardHeader>
+              <CardContent>
+                <SnapshotBars
+                  emptyLabel="No GST posted in this date range"
+                  rows={gstDetail.map((r) => ({
+                    name: r.name,
+                    values: [
+                      { key: 'Output', amount: r.output, color: CHART.amber },
+                      { key: 'Input', amount: r.input, color: CHART.teal },
+                    ],
+                  }))}
+                />
+              </CardContent>
+            </Card>
 
-        <Card className="min-w-0">
-          <CardHeader>
-            <SectionTitle title="Expenses by account" detail="Account mix for the full selected date range" />
-          </CardHeader>
-          <CardContent>
-            <MetricBars
-              emptyLabel="No expenses posted in range"
-              rows={expenseBars.map((r) => ({ name: r.name, amount: r.amount, color: CHART.rose }))}
-            />
-          </CardContent>
-        </Card>
-      </section>
+            <Card className="min-w-0">
+              <CardHeader>
+                <SectionTitle title="GST payable" detail="Output tax − input credit" />
+              </CardHeader>
+              <CardContent>
+                <MetricBars
+                  emptyLabel="No GST net position in this date range"
+                  rows={gstNet.map((r) => ({ name: r.name, amount: r.amount, color: r.fill }))}
+                />
+              </CardContent>
+            </Card>
+          </section>
 
-      <section className="grid gap-4 lg:grid-cols-3">
-        <Card className="min-w-0">
-          <CardHeader>
-            <SectionTitle title="P&L snapshot" detail="Income vs expense vs profit" />
-          </CardHeader>
-          <CardContent>
-            <MetricBars
-              emptyLabel="No P&L activity in this date range"
-              rows={plCompare.map((r) => ({ name: r.name, amount: r.amount, color: r.fill }))}
-            />
-          </CardContent>
-        </Card>
+          <section className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <SectionTitle
+                  title="Balance sheet composition"
+                  detail={bs.data?.balanced ? 'Assets = liabilities + equity' : 'Review balancing'}
+                />
+              </CardHeader>
+              <CardContent>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={bsPie}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={55}
+                        outerRadius={82}
+                        paddingAngle={3}
+                      >
+                        {bsPie.map((r) => (
+                          <Cell key={r.name} fill={r.fill} />
+                        ))}
+                      </Pie>
+                      <Tooltip content={<ChartTooltip />} />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
 
-        <Card className="min-w-0">
-          <CardHeader>
-            <SectionTitle title="GST components" detail="Output vs input CGST / SGST / IGST" />
-          </CardHeader>
-          <CardContent>
-            <SnapshotBars
-              emptyLabel="No GST posted in this date range"
-              rows={gstDetail.map((r) => ({
-                name: r.name,
-                values: [
-                  { key: 'Output', amount: r.output, color: CHART.amber },
-                  { key: 'Input', amount: r.input, color: CHART.teal },
-                ],
-              }))}
-            />
-          </CardContent>
-        </Card>
+            <Card>
+              <CardHeader>
+                <SectionTitle
+                  title="Trial balance by type"
+                  detail={tb.data?.balanced ? 'Debits equal credits' : 'Out of balance — investigate'}
+                />
+              </CardHeader>
+              <CardContent>
+                <div className="h-64 min-w-0">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <BarChart data={tbByType} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                      <CartesianGrid vertical={false} stroke="#e2e8f0" />
+                      <XAxis
+                        dataKey="type"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: '#64748b', fontSize: 11 }}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: '#94a3b8', fontSize: 11 }}
+                        width={56}
+                        tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
+                      />
+                      <Tooltip content={<ChartTooltip />} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="debit" name="Debit" fill={CHART.teal} radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="credit" name="Credit" fill={CHART.cyan} radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          </section>
 
-        <Card className="min-w-0">
-          <CardHeader>
-            <SectionTitle title="GST payable" detail="Output tax − input credit" />
-          </CardHeader>
-          <CardContent>
-            <MetricBars
-              emptyLabel="No GST net position in this date range"
-              rows={gstNet.map((r) => ({ name: r.name, amount: r.amount, color: r.fill }))}
-            />
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <SectionTitle
-              title="Balance sheet composition"
-              detail={bs.data?.balanced ? 'Assets = liabilities + equity' : 'Review balancing'}
-            />
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={bsPie} dataKey="value" nameKey="name" innerRadius={55} outerRadius={82} paddingAngle={3}>
-                    {bsPie.map((r) => (
-                      <Cell key={r.name} fill={r.fill} />
+          {/* Detail tables */}
+          {tb.data ? (
+            <Card>
+              <CardHeader>
+                <SectionTitle
+                  title="Trial balance detail"
+                  detail={`Totals · Dr ${money(tb.data.totalDebit)} · Cr ${money(tb.data.totalCredit)}`}
+                />
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <thead>
+                    <tr className="text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
+                      <th className="px-5 py-3 font-semibold">Account</th>
+                      <th className="px-5 py-3 font-semibold">Type</th>
+                      <th className="px-5 py-3 text-right font-semibold">Debit</th>
+                      <th className="px-5 py-3 text-right font-semibold">Credit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tb.data.rows.map((r) => (
+                      <tr key={r.accountId} className="border-t border-slate-100 text-[0.875rem]">
+                        <td className="px-5 py-3">
+                          <span className="font-mono text-[0.75rem] text-slate-500">{r.accountCode}</span>{' '}
+                          <span className="font-medium">{r.accountName}</span>
+                        </td>
+                        <td className="px-5 py-3 text-slate-500">{r.accountType}</td>
+                        <td className="px-5 py-3 text-right tabular-nums">{money(r.closingDebit)}</td>
+                        <td className="px-5 py-3 text-right tabular-nums">{money(r.closingCredit)}</td>
+                      </tr>
                     ))}
-                  </Pie>
-                  <Tooltip content={<ChartTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+                  </tbody>
+                </Table>
+              </CardContent>
+            </Card>
+          ) : null}
+        </TabsContent>
 
-        <Card>
-          <CardHeader>
-            <SectionTitle
-              title="Trial balance by type"
-              detail={tb.data?.balanced ? 'Debits equal credits' : 'Out of balance — investigate'}
-            />
-          </CardHeader>
-          <CardContent>
-            <div className="h-64 min-w-0">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <BarChart data={tbByType} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="type" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    width={56}
-                    tickFormatter={(v) => `${Math.round(Number(v) / 1e5) / 10}Cr`}
-                  />
-                  <Tooltip content={<ChartTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="debit" name="Debit" fill={CHART.teal} radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="credit" name="Credit" fill={CHART.cyan} radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
+        <TabsContent value="day-book">
+          <Card>
+            <CardHeader>
+              <SectionTitle
+                title="Day book"
+                detail={
+                  dayBook.data
+                    ? `${dayBook.data.entryCount} ${dayBook.data.sourceType.toLowerCase()} entries · Dr ${money(dayBook.data.totalDebit)} · Cr ${money(dayBook.data.totalCredit)}`
+                    : `${from} to ${to}`
+                }
+              />
+            </CardHeader>
+            <CardContent className="p-0">
+              {dayBook.isLoading ? (
+                <p className="p-5 text-sm text-slate-500">Loading day book…</p>
+              ) : (
+                <Table>
+                  <thead>
+                    <tr className="text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
+                      <th className="px-5 py-3 font-semibold">Date</th>
+                      <th className="px-5 py-3 font-semibold">Number</th>
+                      <th className="px-5 py-3 font-semibold">Type</th>
+                      <th className="px-5 py-3 font-semibold">Description</th>
+                      <th className="px-5 py-3 text-right font-semibold">Debit</th>
+                      <th className="px-5 py-3 text-right font-semibold">Credit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(dayBook.data?.entries ?? []).map((row) => (
+                      <tr key={row.id} className="border-t border-slate-100 text-[0.875rem]">
+                        <td className="px-5 py-3 text-slate-600">{row.documentDate}</td>
+                        <td className="px-5 py-3 font-medium">{row.documentNumber}</td>
+                        <td className="px-5 py-3 text-slate-500">{row.documentType}</td>
+                        <td className="px-5 py-3 text-slate-600">{row.description ?? '—'}</td>
+                        <td className="px-5 py-3 text-right tabular-nums">{money(row.totalDebit)}</td>
+                        <td className="px-5 py-3 text-right tabular-nums">{money(row.totalCredit)}</td>
+                      </tr>
+                    ))}
+                    {!(dayBook.data?.entries ?? []).length && (
+                      <tr>
+                        <td colSpan={6} className="py-16 text-center text-sm text-slate-500">
+                          No day book entries in this date range.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      {/* Detail tables */}
-      {tb.data ? (
-        <Card>
-          <CardHeader>
-            <SectionTitle
-              title="Trial balance detail"
-              detail={`Totals · Dr ${money(tb.data.totalDebit)} · Cr ${money(tb.data.totalCredit)}`}
-            />
-          </CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <thead>
-                <tr className="text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 font-semibold">Account</th>
-                  <th className="px-5 py-3 font-semibold">Type</th>
-                  <th className="px-5 py-3 text-right font-semibold">Debit</th>
-                  <th className="px-5 py-3 text-right font-semibold">Credit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tb.data.rows.map((r) => (
-                  <tr key={r.accountId} className="border-t border-slate-100 text-[0.875rem]">
-                    <td className="px-5 py-3">
-                      <span className="font-mono text-[0.75rem] text-slate-500">{r.accountCode}</span>{' '}
-                      <span className="font-medium">{r.accountName}</span>
-                    </td>
-                    <td className="px-5 py-3 text-slate-500">{r.accountType}</td>
-                    <td className="px-5 py-3 text-right tabular-nums">{money(r.closingDebit)}</td>
-                    <td className="px-5 py-3 text-right tabular-nums">{money(r.closingCredit)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </CardContent>
-        </Card>
-      ) : null}
+        <TabsContent value="cash-book">
+          <MoneyBookPanel title="Cash book" book={cashBook.data} loading={cashBook.isLoading} from={from} to={to} />
+        </TabsContent>
+
+        <TabsContent value="bank-book">
+          <MoneyBookPanel title="Bank book" book={bankBook.data} loading={bankBook.isLoading} from={from} to={to} />
+        </TabsContent>
+
+        <TabsContent value="cash-flow">
+          <Card>
+            <CardHeader>
+              <SectionTitle
+                title="Cash flow (indirect)"
+                detail={`Net ops ${money(cashFlow.data?.netCashFromOperations)} · Net change ${money(cashFlow.data?.netChangeInCash)}`}
+              />
+            </CardHeader>
+            <CardContent className="space-y-6 p-5">
+              {cashFlow.isLoading ? (
+                <p className="text-sm text-slate-500">Loading cash flow…</p>
+              ) : cashFlow.data ? (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    {[
+                      { label: 'Net profit', value: cashFlow.data.netProfit },
+                      { label: 'Cash from operations', value: cashFlow.data.netCashFromOperations },
+                      { label: 'Opening cash', value: cashFlow.data.openingCash },
+                      { label: 'Closing cash', value: cashFlow.data.closingCash },
+                    ].map((m) => (
+                      <div key={m.label} className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
+                        <p className="text-[0.8rem] font-medium text-slate-500">{m.label}</p>
+                        <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{money(m.value)}</p>
+                      </div>
+                    ))}
+                  </div>
+                  {[cashFlow.data.operating, cashFlow.data.workingCapital].map((section) => (
+                    <div key={section.name}>
+                      <h3 className="mb-2 text-sm font-semibold text-slate-800">{section.name}</h3>
+                      <Table>
+                        <tbody>
+                          {section.items.map((item) => (
+                            <tr key={item.name} className="border-t border-slate-100 text-[0.875rem]">
+                              <td className="px-1 py-2.5 text-slate-700">{item.name}</td>
+                              <td className="px-1 py-2.5 text-right tabular-nums">{money(item.amount)}</td>
+                            </tr>
+                          ))}
+                          <tr className="border-t border-slate-200 text-[0.875rem] font-semibold">
+                            <td className="px-1 py-2.5">Total</td>
+                            <td className="px-1 py-2.5 text-right tabular-nums">{money(section.total)}</td>
+                          </tr>
+                        </tbody>
+                      </Table>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <p className="text-sm text-slate-500">No cash flow data for this range.</p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="general-ledger">
+          <Card>
+            <CardHeader>
+              <SectionTitle
+                title="General ledger"
+                detail={`${(gl.data ?? []).length} posted lines · ${from} to ${to}`}
+              />
+            </CardHeader>
+            <CardContent className="p-0">
+              {gl.isLoading ? (
+                <p className="p-5 text-sm text-slate-500">Loading general ledger…</p>
+              ) : (
+                <Table>
+                  <thead>
+                    <tr className="text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
+                      <th className="px-5 py-3 font-semibold">Date</th>
+                      <th className="px-5 py-3 font-semibold">Entry</th>
+                      <th className="px-5 py-3 font-semibold">Account</th>
+                      <th className="px-5 py-3 font-semibold">Description</th>
+                      <th className="px-5 py-3 text-right font-semibold">Debit</th>
+                      <th className="px-5 py-3 text-right font-semibold">Credit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(gl.data ?? []).map((row, idx) => (
+                      <tr
+                        key={`${row.journalEntryId}-${row.accountId}-${idx}`}
+                        className="border-t border-slate-100 text-[0.875rem]"
+                      >
+                        <td className="px-5 py-3 text-slate-600">{row.entryDate}</td>
+                        <td className="px-5 py-3">
+                          <Link
+                            className="font-semibold text-teal-700 hover:underline"
+                            to={`/accounting/journals/${row.journalEntryId}`}
+                          >
+                            {row.entryNumber}
+                          </Link>
+                        </td>
+                        <td className="px-5 py-3">
+                          <span className="font-mono text-[0.75rem] text-slate-500">{row.accountCode}</span>{' '}
+                          <span className="font-medium">{row.accountName}</span>
+                        </td>
+                        <td className="px-5 py-3 text-slate-600">{row.description ?? '—'}</td>
+                        <td className="px-5 py-3 text-right tabular-nums">{money(row.debitAmount)}</td>
+                        <td className="px-5 py-3 text-right tabular-nums">{money(row.creditAmount)}</td>
+                      </tr>
+                    ))}
+                    {!(gl.data ?? []).length && (
+                      <tr>
+                        <td colSpan={6} className="py-16 text-center text-sm text-slate-500">
+                          No general ledger lines in this date range.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

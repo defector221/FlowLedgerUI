@@ -40,6 +40,7 @@ import {
   UnitsPage,
 } from '@/features/misc/MiscPages'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
+import { HelpPage } from '@/features/misc/HelpPage'
 import { PlatformSettingsPage } from '@/features/settings/platform/PlatformSettingsPage'
 import { TeamManagementPage } from '@/features/settings/TeamManagementPage'
 import { BillingPage } from '@/features/settings/BillingPage'
@@ -55,6 +56,11 @@ import {
   PartyLedgerPage,
 } from '@/features/accounting/AccountingPages'
 import { ChartOfAccountsPage } from '@/features/accounting/ChartOfAccountsPage'
+import { VouchersPage } from '@/features/accounting/VouchersPage'
+import { VoucherFormPage } from '@/features/accounting/VoucherFormPage'
+import { VoucherDetailPage } from '@/features/accounting/VoucherDetailPage'
+import { FiscalCalendarPage } from '@/features/accounting/FiscalCalendarPage'
+import { ApprovalsPage } from '@/features/approvals/ApprovalsPage'
 import { TransportDashboardPage } from '@/features/transport/TransportDashboardPage'
 import { TransportCompaniesPage } from '@/features/transport/TransportCompaniesPage'
 import { TransportVehiclesPage } from '@/features/transport/TransportVehiclesPage'
@@ -206,6 +212,14 @@ export const router = createBrowserRouter([
       { path: 'sales/invoices/:id/edit', element: <CreateInvoicePage /> },
       { path: 'sales/invoices/:id', element: <SalesInvoiceDetailPage /> },
       {
+        path: 'sales/returns',
+        element: <DocumentListPage title="Sales Returns" endpoint="returns" />,
+      },
+      {
+        path: 'sales/credit-notes',
+        element: <DocumentListPage title="Credit Notes" endpoint="credit-notes" />,
+      },
+      {
         path: 'purchases/orders',
         element: (
           <DocumentListPage
@@ -243,6 +257,10 @@ export const router = createBrowserRouter([
       { path: 'purchases/invoices/new', element: <CreatePurchaseInvoicePage /> },
       { path: 'purchases/invoices/:id', element: <PurchaseInvoiceDetailPage /> },
       {
+        path: 'purchases/returns',
+        element: <DocumentListPage title="Purchase Returns" endpoint="purchase-returns" />,
+      },
+      {
         path: 'payments/received',
         element: (
           <DocumentListPage
@@ -273,10 +291,16 @@ export const router = createBrowserRouter([
       { path: 'accounting/journals', element: <JournalsPage /> },
       { path: 'accounting/journals/new', element: <JournalCreatePage /> },
       { path: 'accounting/journals/:id', element: <JournalDetailPage /> },
+      { path: 'accounting/vouchers', element: <VouchersPage /> },
+      { path: 'accounting/vouchers/new', element: <VoucherFormPage /> },
+      { path: 'accounting/vouchers/:id/edit', element: <VoucherFormPage /> },
+      { path: 'accounting/vouchers/:id', element: <VoucherDetailPage /> },
+      { path: 'accounting/fiscal-calendar', element: <FiscalCalendarPage /> },
       { path: 'accounting/reports', element: <AccountingReportsPage /> },
       { path: 'accounting/ledgers/accounts/:id', element: <PartyLedgerPage party="accounts" /> },
       { path: 'accounting/ledgers/customers/:id', element: <PartyLedgerPage party="customers" /> },
       { path: 'accounting/ledgers/suppliers/:id', element: <PartyLedgerPage party="suppliers" /> },
+      { path: 'approvals', element: <ApprovalsPage /> },
       { path: 'transport', element: <TransportDashboardPage /> },
       { path: 'transport/companies', element: <TransportCompaniesPage /> },
       { path: 'transport/vehicles', element: <TransportVehiclesPage /> },
@@ -343,6 +367,7 @@ export const router = createBrowserRouter([
       { path: 'settings/reminder-rules', element: <ReminderRulesPage /> },
       { path: 'settings/password', element: <ChangePasswordPage /> },
       { path: 'settings/profile', element: <ProfileSettingsPage /> },
+      { path: 'help', element: <HelpPage /> },
       { path: 'audit', element: <AuditLogsPage /> },
       {
         path: 'ai/chat',

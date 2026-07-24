@@ -25,6 +25,7 @@ import {
   PageHeader,
   SectionTitle,
 } from '@/components/layout/PageChrome'
+import { PaginationControls } from '@/components/ui/PaginationControls'
 import {
   Badge,
   Button,
@@ -77,16 +78,23 @@ function movementTone(type: string | undefined): 'in' | 'out' | 'neutral' {
 export function InventoryPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'LOW' | 'OK'>('ALL')
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(20)
 
   const { data: lowStock = [] } = useQuery({
     queryKey: ['inventory', 'low-stock'],
     queryFn: inventoryApi.lowStockAlerts,
   })
   const { data: reorder = [] } = useQuery({ queryKey: ['inventory', 'reorder'], queryFn: inventoryApi.reorderAlerts })
-  const { data: stockRows = [], isLoading: loadingStock } = useQuery({
-    queryKey: ['inventory', 'overview'],
-    queryFn: inventoryApi.overview,
+  const {
+    data: overviewPage,
+    isLoading: loadingStock,
+    isFetching,
+  } = useQuery({
+    queryKey: ['inventory', 'overview', page, size, search],
+    queryFn: () => inventoryApi.overview({ page, size, q: search.trim() || undefined }),
   })
+  const stockRows = overviewPage?.content ?? []
 
   const draftReservedTotal = stockRows.reduce((sum, row) => sum + qty(row.draftReserved), 0)
   const lowCount = stockRows.filter((row) => {
@@ -96,21 +104,15 @@ export function InventoryPage() {
   }).length
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
     return stockRows.filter((row) => {
       const available = qty(row.available)
       const min = qty(row.minimumStockLevel)
       const low = min > 0 && available <= min
       if (statusFilter === 'LOW' && !low) return false
       if (statusFilter === 'OK' && low) return false
-      if (!q) return true
-      return (
-        row.productName?.toLowerCase().includes(q) ||
-        row.sku?.toLowerCase().includes(q) ||
-        row.productId?.toLowerCase().includes(q)
-      )
+      return true
     })
-  }, [search, statusFilter, stockRows])
+  }, [statusFilter, stockRows])
 
   return (
     <ListPageShell
@@ -138,7 +140,7 @@ export function InventoryPage() {
       }
     >
       <section className="grid shrink-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Tracked products" value={stockRows.length} icon={Boxes} />
+        <MetricCard label="Tracked products" value={overviewPage?.totalElements ?? stockRows.length} icon={Boxes} />
         <MetricCard label="Low stock" value={lowCount} icon={AlertTriangle} hint="At or below minimum" />
         <MetricCard label="Reorder signals" value={reorder.length} icon={Package} />
         <MetricCard
@@ -211,7 +213,10 @@ export function InventoryPage() {
       <ListTablePanel
         toolbar={
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <SectionTitle title="Stock positions" detail={`${filtered.length} of ${stockRows.length} products`} />
+            <SectionTitle
+              title="Stock positions"
+              detail={`${filtered.length} on page · ${overviewPage?.totalElements ?? 0} total`}
+            />
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[12rem] flex-1 sm:max-w-xs">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
@@ -219,7 +224,10 @@ export function InventoryPage() {
                   className="h-9 pl-8"
                   placeholder="Search name or SKU"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setPage(0)
+                  }}
                 />
               </div>
               <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
@@ -233,7 +241,10 @@ export function InventoryPage() {
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800',
                     )}
-                    onClick={() => setStatusFilter(value)}
+                    onClick={() => {
+                      setStatusFilter(value)
+                      setPage(0)
+                    }}
                   >
                     {value === 'ALL' ? 'All' : value === 'LOW' ? 'Low' : 'OK'}
                   </button>
@@ -241,6 +252,20 @@ export function InventoryPage() {
               </div>
             </div>
           </div>
+        }
+        footer={
+          <PaginationControls
+            page={page}
+            size={size}
+            totalElements={overviewPage?.totalElements ?? 0}
+            totalPages={overviewPage?.totalPages ?? 0}
+            busy={isFetching}
+            onPageChange={setPage}
+            onSizeChange={(next) => {
+              setSize(next)
+              setPage(0)
+            }}
+          />
         }
       >
         <Table fill stickyHeader className="min-w-[48rem]">
@@ -365,7 +390,7 @@ export function SimpleInventoryPage({
 
   const { data: products = [] } = useQuery({
     queryKey: ['products', 'inventory'],
-    queryFn: () => productApi.list({ active: true, size: 100 }),
+    queryFn: () => productApi.listAll({ active: true, size: 100 }),
   })
   const stockProducts = useMemo(
     () =>
@@ -389,11 +414,23 @@ export function SimpleInventoryPage({
     queryKey: ['organization', 'settings'],
     queryFn: organizationApi.settings,
   })
-  const { data: ledger = [], isLoading: ledgerLoading } = useQuery({
-    queryKey: ['inventory', 'ledger', productId, warehouseId],
-    queryFn: () => inventoryApi.ledger(productId, warehouseId ? { warehouseId } : undefined),
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(50)
+  const {
+    data: ledgerPage,
+    isLoading: ledgerLoading,
+    isFetching: ledgerFetching,
+  } = useQuery({
+    queryKey: ['inventory', 'ledger', productId, warehouseId, page, size],
+    queryFn: () =>
+      inventoryApi.ledger(productId, {
+        ...(warehouseId ? { warehouseId } : {}),
+        page,
+        size,
+      }),
     enabled: mode === 'ledger' && !!productId,
   })
+  const ledger = ledgerPage?.content ?? []
   const { data: stockSnap } = useQuery({
     queryKey: ['inventory', 'stock', productId, warehouseId],
     queryFn: () => inventoryApi.stock(productId, warehouseId || undefined),
@@ -412,7 +449,10 @@ export function SimpleInventoryPage({
   useEffect(() => {
     if (mode !== 'ledger') return
     const fromUrl = searchParams.get('productId')
-    if (fromUrl && fromUrl !== productId) setProductId(fromUrl)
+    if (fromUrl && fromUrl !== productId) {
+      setProductId(fromUrl)
+      setPage(0)
+    }
     const wh = searchParams.get('warehouseId')
     if (wh && wh !== warehouseId) setWarehouseId(wh)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync URL → state once / when URL changes
@@ -701,6 +741,18 @@ export function SimpleInventoryPage({
                   </tbody>
                 </table>
               </div>
+              <PaginationControls
+                page={page}
+                size={size}
+                totalElements={ledgerPage?.totalElements ?? 0}
+                totalPages={ledgerPage?.totalPages ?? 0}
+                busy={ledgerFetching}
+                onPageChange={setPage}
+                onSizeChange={(next) => {
+                  setSize(next)
+                  setPage(0)
+                }}
+              />
             </Card>
           </div>
         </div>

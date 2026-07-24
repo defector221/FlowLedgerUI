@@ -61,11 +61,9 @@ import type {
   CashBookResponse,
   CashFlowResponse,
   DayBookResponse,
-  GlLineResponse,
   GstSummaryResponse,
   JournalLineRequest,
   JournalResponse,
-  LedgerLineResponse,
   ProfitAndLossResponse,
   TrialBalanceResponse,
 } from '@/types/api'
@@ -478,12 +476,7 @@ export function AccountingDashboardPage() {
 export function JournalsPage() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(20)
-  const {
-    data,
-    refetch,
-    isLoading,
-    isFetching,
-  } = useQuery({
+  const { data, refetch, isLoading, isFetching } = useQuery({
     queryKey: ['accounting', 'journals', page, size],
     queryFn: () => accountingApi.listJournals({ page, size }),
   })
@@ -788,23 +781,24 @@ export function PartyLedgerPage({ party }: { party: 'customers' | 'suppliers' | 
   const { id = '' } = useParams()
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const params = { ...(from ? { from } : {}), ...(to ? { to } : {}) }
-  const {
-    data = [],
-    refetch,
-    isFetching,
-    isLoading,
-    isError,
-    error,
-  } = useQuery({
-    queryKey: ['accounting', 'ledger', party, id, from, to],
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(50)
+  const params = {
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    page,
+    size,
+  }
+  const { data, refetch, isFetching, isLoading, isError, error } = useQuery({
+    queryKey: ['accounting', 'ledger', party, id, from, to, page, size],
     queryFn: async () => {
-      if (party === 'customers') return accountingApi.customerLedger(id, params) as Promise<LedgerLineResponse[]>
-      if (party === 'suppliers') return accountingApi.supplierLedger(id, params) as Promise<LedgerLineResponse[]>
-      return accountingApi.accountLedger(id, params) as Promise<LedgerLineResponse[]>
+      if (party === 'customers') return accountingApi.customerLedger(id, params)
+      if (party === 'suppliers') return accountingApi.supplierLedger(id, params)
+      return accountingApi.accountLedger(id, params)
     },
     enabled: !!id,
   })
+  const rows = data?.content ?? []
   const title = party === 'customers' ? 'Customer ledger' : party === 'suppliers' ? 'Supplier ledger' : 'Account ledger'
 
   return (
@@ -817,11 +811,25 @@ export function PartyLedgerPage({ party }: { party: 'customers' | 'suppliers' | 
         <CardContent className="flex flex-wrap items-end gap-3 p-5">
           <div>
             <Label>From</Label>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input
+              type="date"
+              value={from}
+              onChange={(e) => {
+                setFrom(e.target.value)
+                setPage(0)
+              }}
+            />
           </div>
           <div>
             <Label>To</Label>
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Input
+              type="date"
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value)
+                setPage(0)
+              }}
+            />
           </div>
           <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
             Run
@@ -832,13 +840,13 @@ export function PartyLedgerPage({ party }: { party: 'customers' | 'suppliers' | 
         <CardContent className="p-0">
           {isLoading ? <p className="p-5 text-sm text-slate-500">Loading ledger…</p> : null}
           {isError ? <p className="p-5 text-sm text-red-600">{getApiErrorMessage(error)}</p> : null}
-          {!isLoading && !isError && data.length === 0 ? (
+          {!isLoading && !isError && rows.length === 0 ? (
             <div className="space-y-2 p-6 text-sm text-slate-600">
               <p className="font-display text-base font-semibold text-slate-900">No posted movements yet</p>
               <p>Confirm a sales/purchase invoice or create a manual journal, then reopen this ledger.</p>
             </div>
           ) : null}
-          {data.length > 0 ? (
+          {rows.length > 0 ? (
             <Table>
               <thead>
                 <tr className="text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
@@ -851,7 +859,7 @@ export function PartyLedgerPage({ party }: { party: 'customers' | 'suppliers' | 
                 </tr>
               </thead>
               <tbody>
-                {data.map((row, i) => (
+                {rows.map((row, i) => (
                   <tr key={`${row.journalEntryId}-${i}`} className="border-t border-slate-100 text-[0.875rem]">
                     <td className="px-5 py-3 text-slate-600">{row.entryDate}</td>
                     <td className="px-5 py-3">
@@ -871,6 +879,18 @@ export function PartyLedgerPage({ party }: { party: 'customers' | 'suppliers' | 
               </tbody>
             </Table>
           ) : null}
+          <PaginationControls
+            page={page}
+            size={size}
+            totalElements={data?.totalElements ?? 0}
+            totalPages={data?.totalPages ?? 0}
+            busy={isFetching}
+            onPageChange={setPage}
+            onSizeChange={(next) => {
+              setSize(next)
+              setPage(0)
+            }}
+          />
         </CardContent>
       </Card>
     </div>
@@ -886,6 +906,8 @@ export function AccountingReportsPage() {
   })
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10))
   const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10))
+  const [glPage, setGlPage] = useState(0)
+  const [glSize, setGlSize] = useState(50)
   const params = { ...(from ? { from } : {}), ...(to ? { to } : {}) }
 
   const tb = useQuery({
@@ -905,8 +927,8 @@ export function AccountingReportsPage() {
     queryFn: () => accountingApi.gstSummary(params) as Promise<GstSummaryResponse>,
   })
   const gl = useQuery({
-    queryKey: ['accounting', 'gl', from, to],
-    queryFn: () => accountingApi.generalLedger(params) as Promise<GlLineResponse[]>,
+    queryKey: ['accounting', 'gl', from, to, glPage, glSize],
+    queryFn: () => accountingApi.generalLedger({ ...params, page: glPage, size: glSize }),
   })
   const dayBook = useQuery({
     queryKey: ['accounting', 'day-book', from, to],
@@ -1483,7 +1505,7 @@ export function AccountingReportsPage() {
             <CardHeader>
               <SectionTitle
                 title="General ledger"
-                detail={`${(gl.data ?? []).length} posted lines · ${from} to ${to}`}
+                detail={`${gl.data?.totalElements ?? 0} posted lines · ${from} to ${to}`}
               />
             </CardHeader>
             <CardContent className="p-0">
@@ -1502,7 +1524,7 @@ export function AccountingReportsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(gl.data ?? []).map((row, idx) => (
+                    {(gl.data?.content ?? []).map((row, idx) => (
                       <tr
                         key={`${row.journalEntryId}-${row.accountId}-${idx}`}
                         className="border-t border-slate-100 text-[0.875rem]"
@@ -1525,7 +1547,7 @@ export function AccountingReportsPage() {
                         <td className="px-5 py-3 text-right tabular-nums">{money(row.creditAmount)}</td>
                       </tr>
                     ))}
-                    {!(gl.data ?? []).length && (
+                    {!(gl.data?.content ?? []).length && (
                       <tr>
                         <td colSpan={6} className="py-16 text-center text-sm text-slate-500">
                           No general ledger lines in this date range.
@@ -1535,6 +1557,18 @@ export function AccountingReportsPage() {
                   </tbody>
                 </Table>
               )}
+              <PaginationControls
+                page={glPage}
+                size={glSize}
+                totalElements={gl.data?.totalElements ?? 0}
+                totalPages={gl.data?.totalPages ?? 0}
+                busy={gl.isFetching}
+                onPageChange={setGlPage}
+                onSizeChange={(next) => {
+                  setGlSize(next)
+                  setGlPage(0)
+                }}
+              />
             </CardContent>
           </Card>
         </TabsContent>

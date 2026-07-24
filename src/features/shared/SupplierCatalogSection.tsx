@@ -73,12 +73,12 @@ export function SupplierCatalogSection({
   })
   const { data: products = [] } = useQuery({
     queryKey: ['products', 'catalog-options'],
-    queryFn: () => productApi.list({ active: true, size: 200 }),
+    queryFn: () => productApi.listAll({ active: true, size: 200 }),
     enabled: kind === 'suppliers' || open,
   })
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'catalog-options'],
-    queryFn: () => supplierApi.list({ archived: false, size: 200 }),
+    queryFn: () => supplierApi.listAll({ archived: false, size: 200 }),
     enabled: kind === 'products' || open,
   })
   const lastAutoKey = useRef('')

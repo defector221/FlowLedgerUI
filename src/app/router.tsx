@@ -20,6 +20,8 @@ import {
   PaymentCreatePage,
 } from '@/features/sales/SalesPages'
 import { PurchaseInvoiceDetailPage, SalesInvoiceDetailPage } from '@/features/sales/InvoiceDetailPages'
+import { GoodsReceiptDetailPage } from '@/features/purchases/GoodsReceiptDetailPage'
+import { PurchaseOrderDetailPage } from '@/features/purchases/PurchaseOrderDetailPage'
 import { DeliveryChallanDetailPage } from '@/features/sales/DeliveryChallanDetailPage'
 import { QuotationDetailPage } from '@/features/sales/QuotationDetailPage'
 import { SalesOrderDetailPage } from '@/features/sales/SalesOrderDetailPage'
@@ -231,6 +233,8 @@ export const router = createBrowserRouter([
         ),
       },
       { path: 'purchases/orders/new', element: <CreatePurchaseOrderPage /> },
+      { path: 'purchases/orders/:id/edit', element: <CreatePurchaseOrderPage /> },
+      { path: 'purchases/orders/:id', element: <PurchaseOrderDetailPage /> },
       {
         path: 'purchases/grn',
         element: (
@@ -243,6 +247,8 @@ export const router = createBrowserRouter([
         ),
       },
       { path: 'purchases/grn/new', element: <CreateGrnPage /> },
+      { path: 'purchases/grn/:id/edit', element: <CreateGrnPage /> },
+      { path: 'purchases/grn/:id', element: <GoodsReceiptDetailPage /> },
       {
         path: 'purchases/invoices',
         element: (

@@ -47,12 +47,13 @@ export function PaymentDetailPage({ kind }: { kind: 'received' | 'suppliers' }) 
   const isReceipt = data?.paymentType === 'RECEIPT'
   const { data: salesInvoices = [] } = useQuery({
     queryKey: ['invoices', 'payment-detail-alloc', data?.customerId],
-    queryFn: () => salesApi.listInvoices({ customerId: data?.customerId ?? undefined }),
+    queryFn: () =>
+      salesApi.listInvoices({ customerId: data?.customerId ?? undefined, size: 200 }).then((p) => p.content),
     enabled: !!data && isReceipt && Number(data.unallocatedAmount ?? 0) > 0,
   })
   const { data: purchaseInvoices = [] } = useQuery({
     queryKey: ['purchase-invoices', 'payment-detail-alloc', data?.supplierId],
-    queryFn: () => purchaseApi.listInvoices(),
+    queryFn: () => purchaseApi.listInvoices({ size: 200 }).then((p) => p.content),
     enabled: !!data && !isReceipt && Number(data.unallocatedAmount ?? 0) > 0,
   })
 

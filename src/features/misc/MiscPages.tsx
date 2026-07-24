@@ -392,7 +392,7 @@ export function TemplateDesignerPage() {
   const { data: presets = [] } = useQuery({ queryKey: ['template-presets'], queryFn: templateApi.presets })
   const { data: invoices = [] } = useQuery({
     queryKey: ['invoices', 'template-preview'],
-    queryFn: () => salesApi.listInvoices(),
+    queryFn: () => salesApi.listInvoices({ size: 200 }).then((p) => p.content),
   })
 
   const [templateName, setTemplateName] = useState<string>(FIXED_DESIGNS[0].name)

@@ -74,7 +74,7 @@ export function SalesOrderDetailPage() {
 
   const { data: challans = [] } = useQuery({
     queryKey: ['challans', 'for-order', id],
-    queryFn: () => salesApi.listChallans(),
+    queryFn: () => salesApi.listChallans({ size: 200 }).then((p) => p.content),
     enabled: !!id,
   })
 

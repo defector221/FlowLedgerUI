@@ -224,8 +224,10 @@ export const warehouseApi = {
 }
 
 export const customerApi = {
-  list: (params?: { search?: string; archived?: boolean; size?: number }) =>
-    api.get('/customers', { params }).then((r) => unwrapPage<CustomerResponse>(r)),
+  list: (params?: { search?: string; archived?: boolean; page?: number; size?: number }) =>
+    api.get('/customers', { params }).then((r) => unwrapPageResponse<CustomerResponse>(r)),
+  listAll: (params?: { search?: string; archived?: boolean; size?: number }) =>
+    customerApi.list({ size: params?.size ?? 200, ...params }).then((p) => p.content),
   get: (id: string) => api.get(`/customers/${id}`).then((r) => unwrapApi<CustomerResponse>(r)),
   create: (payload: CreateCustomerRequest) =>
     api.post('/customers', payload).then((r) => unwrapApi<CustomerResponse>(r)),
@@ -234,8 +236,10 @@ export const customerApi = {
 }
 
 export const supplierApi = {
-  list: (params?: { search?: string; archived?: boolean; size?: number }) =>
-    api.get('/suppliers', { params }).then((r) => unwrapPage<SupplierResponse>(r)),
+  list: (params?: { search?: string; archived?: boolean; page?: number; size?: number }) =>
+    api.get('/suppliers', { params }).then((r) => unwrapPageResponse<SupplierResponse>(r)),
+  listAll: (params?: { search?: string; archived?: boolean; size?: number }) =>
+    supplierApi.list({ size: params?.size ?? 200, ...params }).then((p) => p.content),
   get: (id: string) => api.get(`/suppliers/${id}`).then((r) => unwrapApi<SupplierResponse>(r)),
   create: (payload: CreateSupplierRequest) =>
     api.post('/suppliers', payload).then((r) => unwrapApi<SupplierResponse>(r)),
@@ -244,8 +248,10 @@ export const supplierApi = {
 }
 
 export const productApi = {
-  list: (params?: { search?: string; active?: boolean; size?: number }) =>
-    api.get('/products', { params }).then((r) => unwrapPage<ProductResponse>(r)),
+  list: (params?: { search?: string; active?: boolean; page?: number; size?: number }) =>
+    api.get('/products', { params }).then((r) => unwrapPageResponse<ProductResponse>(r)),
+  listAll: (params?: { search?: string; active?: boolean; size?: number }) =>
+    productApi.list({ size: params?.size ?? 200, ...params }).then((p) => p.content),
   get: (id: string) => api.get(`/products/${id}`).then((r) => unwrapApi<ProductResponse>(r)),
   create: (payload: CreateProductRequest) => api.post('/products', payload).then((r) => unwrapApi<ProductResponse>(r)),
   update: (id: string, payload: UpdateProductRequest) =>
@@ -278,8 +284,8 @@ export const categoryApi = {
 }
 
 export const salesApi = {
-  listInvoices: (params?: { status?: string; customerId?: string }) =>
-    api.get('/sales/invoices', { params }).then((r) => unwrapList<SalesInvoiceResponse>(r)),
+  listInvoices: (params?: { status?: string; customerId?: string; page?: number; size?: number }) =>
+    api.get('/sales/invoices', { params }).then((r) => unwrapPageResponse<SalesInvoiceResponse>(r)),
   getInvoice: (id: string) => api.get(`/sales/invoices/${id}`).then((r) => unwrapApi<SalesInvoiceResponse>(r)),
   createInvoice: (payload: CreateSalesInvoiceRequest) =>
     api.post('/sales/invoices', payload).then((r) => unwrapApi<SalesInvoiceResponse>(r)),
@@ -299,7 +305,8 @@ export const salesApi = {
     }
   },
 
-  listQuotations: () => api.get('/sales/quotations').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listQuotations: (params?: { page?: number; size?: number }) =>
+    api.get('/sales/quotations', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   getQuotation: (id: string) => api.get(`/sales/quotations/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   createQuotation: (payload: Record<string, unknown>) =>
     api.post('/sales/quotations', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
@@ -310,7 +317,8 @@ export const salesApi = {
   convertQuotationToOrder: (id: string) =>
     api.post(`/sales/quotations/${id}/convert-to-order`).then((r) => unwrapApi<Record<string, unknown>>(r)),
 
-  listOrders: () => api.get('/sales/orders').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listOrders: (params?: { page?: number; size?: number }) =>
+    api.get('/sales/orders', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   getOrder: (id: string) => api.get(`/sales/orders/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   createOrder: (payload: Record<string, unknown>) =>
     api.post('/sales/orders', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
@@ -321,7 +329,8 @@ export const salesApi = {
   convertOrderToInvoice: (id: string, body: { warehouseId?: string }) =>
     api.post(`/sales/orders/${id}/convert-to-invoice`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
 
-  listChallans: () => api.get('/sales/challans').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listChallans: (params?: { page?: number; size?: number }) =>
+    api.get('/sales/challans', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   getChallan: (id: string) => api.get(`/sales/challans/${id}`).then((r) => unwrapApi<DeliveryChallan>(r)),
   createChallan: (payload: Record<string, unknown>) =>
     api.post('/sales/challans', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
@@ -343,13 +352,15 @@ export const salesApi = {
         throw err
       }),
 
-  listReturns: () => api.get('/sales/returns').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listReturns: (params?: { page?: number; size?: number }) =>
+    api.get('/sales/returns', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   createReturn: (payload: Record<string, unknown>) =>
     api.post('/sales/returns', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
   confirmReturn: (id: string) =>
     api.post(`/sales/returns/${id}/confirm`).then((r) => unwrapApi<Record<string, unknown>>(r)),
 
-  listCreditNotes: () => api.get('/sales/credit-notes').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listCreditNotes: (params?: { page?: number; size?: number }) =>
+    api.get('/sales/credit-notes', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   createCreditNote: (payload: Record<string, unknown>) =>
     api.post('/sales/credit-notes', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
 }
@@ -458,34 +469,53 @@ export const documentCollabApi = {
 }
 
 export const purchaseApi = {
-  listOrders: () => api.get('/purchases/orders').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listOrders: (params?: { page?: number; size?: number }) =>
+    api.get('/purchases/orders', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   getOrder: (id: string) => api.get(`/purchases/orders/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  getOrderFulfillment: (id: string) =>
+    api.get(`/purchases/orders/${id}/fulfillment`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   createOrder: (payload: Record<string, unknown>) =>
     api.post('/purchases/orders', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  updateOrder: (id: string, payload: Record<string, unknown>) =>
+    api.put(`/purchases/orders/${id}`, payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
   confirmOrder: (id: string) =>
     api.post(`/purchases/orders/${id}/confirm`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   cancelOrder: (id: string) =>
     api.post(`/purchases/orders/${id}/cancel`).then((r) => unwrapApi<Record<string, unknown>>(r)),
 
-  listGrn: () => api.get('/purchases/grn').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listGrn: (params?: { page?: number; size?: number; purchaseOrderId?: string }) =>
+    api.get('/purchases/grn', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
+  getGrn: (id: string) => api.get(`/purchases/grn/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  listGrnByOrder: (poId: string) =>
+    api.get(`/purchases/grn/by-order/${poId}`).then((r) => unwrapList<Record<string, unknown>>(r)),
   createGrnFromOrder: (poId: string, body: Record<string, unknown>) =>
     api.post(`/purchases/grn/from-order/${poId}`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  updateGrn: (id: string, body: Record<string, unknown>) =>
+    api.put(`/purchases/grn/${id}`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
   confirmGrn: (id: string) =>
     api.post(`/purchases/grn/${id}/confirm`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   cancelGrn: (id: string) => api.post(`/purchases/grn/${id}/cancel`).then((r) => unwrapApi<Record<string, unknown>>(r)),
 
-  listInvoices: () => api.get('/purchases/invoices').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listInvoices: (params?: { page?: number; size?: number; purchaseOrderId?: string; goodsReceiptId?: string }) =>
+    api.get('/purchases/invoices', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   getInvoice: (id: string) => api.get(`/purchases/invoices/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  listInvoicesByOrder: (poId: string) =>
+    api.get(`/purchases/invoices/by-order/${poId}`).then((r) => unwrapList<Record<string, unknown>>(r)),
+  listInvoicesByGrn: (grnId: string) =>
+    api.get(`/purchases/invoices/by-grn/${grnId}`).then((r) => unwrapList<Record<string, unknown>>(r)),
   createInvoiceFromOrder: (poId: string, body: Record<string, unknown>) =>
     api.post(`/purchases/invoices/from-order/${poId}`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
   createInvoiceFromGrn: (grnId: string, body: Record<string, unknown>) =>
     api.post(`/purchases/invoices/from-grn/${grnId}`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  updateInvoice: (id: string, body: Record<string, unknown>) =>
+    api.put(`/purchases/invoices/${id}`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
   confirmInvoice: (id: string) =>
     api.post(`/purchases/invoices/${id}/confirm`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   cancelInvoice: (id: string) =>
     api.post(`/purchases/invoices/${id}/cancel`).then((r) => unwrapApi<Record<string, unknown>>(r)),
 
-  listReturns: () => api.get('/purchases/returns').then((r) => unwrapList<Record<string, unknown>>(r)),
+  listReturns: (params?: { page?: number; size?: number }) =>
+    api.get('/purchases/returns', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
   createReturn: (payload: Record<string, unknown>) =>
     api.post('/purchases/returns', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
   confirmReturn: (id: string) =>
@@ -546,13 +576,16 @@ export const notificationApi = {
 export const inventoryApi = {
   lowStockAlerts: () => api.get('/inventory/alerts/low-stock').then((r) => unwrapList<InventoryAlertResponse>(r)),
   reorderAlerts: () => api.get('/inventory/alerts/reorder').then((r) => unwrapList<InventoryAlertResponse>(r)),
-  overview: () => api.get('/inventory/overview').then((r) => unwrapList<InventoryStockPosition>(r)),
+  overview: (params?: { page?: number; size?: number; q?: string }) =>
+    api.get('/inventory/overview', { params }).then((r) => unwrapPageResponse<InventoryStockPosition>(r)),
   adjust: (payload: StockAdjustmentRequest) => api.post('/inventory/adjustments', payload),
   transfer: (payload: StockTransferRequest) => api.post('/inventory/transfers', payload),
   openingStock: (payload: StockAdjustmentRequest) =>
     api.post('/inventory/opening-stock', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
-  ledger: (productId: string, params?: { warehouseId?: string; from?: string; to?: string }) =>
-    api.get(`/inventory/ledger/${productId}`, { params }).then((r) => unwrapList<InventoryLedgerRow>(r)),
+  ledger: (
+    productId: string,
+    params?: { warehouseId?: string; from?: string; to?: string; page?: number; size?: number },
+  ) => api.get(`/inventory/ledger/${productId}`, { params }).then((r) => unwrapPageResponse<InventoryLedgerRow>(r)),
   stock: (productId: string, warehouseId?: string) =>
     api
       .get(`/inventory/stock/${productId}`, { params: warehouseId ? { warehouseId } : undefined })
@@ -1219,18 +1252,18 @@ export const accountingApi = {
     api.post(`/accounting/journals/${id}/post`).then((r) => unwrapApi<import('@/types/api').JournalResponse>(r)),
   reverseJournal: (id: string) =>
     api.post(`/accounting/journals/${id}/reverse`).then((r) => unwrapApi<import('@/types/api').JournalResponse>(r)),
-  accountLedger: (id: string, params?: Record<string, string>) =>
+  accountLedger: (id: string, params?: Record<string, string | number>) =>
     api
       .get(`/accounting/ledgers/accounts/${id}`, { params })
-      .then((r) => unwrapList<import('@/types/api').LedgerLineResponse>(r)),
-  customerLedger: (id: string, params?: Record<string, string>) =>
+      .then((r) => unwrapPageResponse<import('@/types/api').LedgerLineResponse>(r)),
+  customerLedger: (id: string, params?: Record<string, string | number>) =>
     api
       .get(`/accounting/ledgers/customers/${id}`, { params })
-      .then((r) => unwrapList<import('@/types/api').LedgerLineResponse>(r)),
-  supplierLedger: (id: string, params?: Record<string, string>) =>
+      .then((r) => unwrapPageResponse<import('@/types/api').LedgerLineResponse>(r)),
+  supplierLedger: (id: string, params?: Record<string, string | number>) =>
     api
       .get(`/accounting/ledgers/suppliers/${id}`, { params })
-      .then((r) => unwrapList<import('@/types/api').LedgerLineResponse>(r)),
+      .then((r) => unwrapPageResponse<import('@/types/api').LedgerLineResponse>(r)),
   trialBalance: (params?: Record<string, string>) =>
     api
       .get('/accounting/reports/trial-balance', { params })
@@ -1247,10 +1280,10 @@ export const accountingApi = {
     api
       .get('/accounting/reports/gst-summary', { params })
       .then((r) => unwrapApi<import('@/types/api').GstSummaryResponse>(r)),
-  generalLedger: (params?: Record<string, string>) =>
+  generalLedger: (params?: Record<string, string | number>) =>
     api
       .get('/accounting/reports/general-ledger', { params })
-      .then((r) => unwrapList<import('@/types/api').GlLineResponse>(r)),
+      .then((r) => unwrapPageResponse<import('@/types/api').GlLineResponse>(r)),
   dayBook: (params?: Record<string, string>) =>
     api
       .get('/accounting/reports/day-book', { params })

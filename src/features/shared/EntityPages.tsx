@@ -8,6 +8,7 @@ import { Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/features/auth/auth'
 import { PageHeader, ListPageShell, ListTablePanel, ListPanelMessage } from '@/components/layout/PageChrome'
+import { PaginationControls } from '@/components/ui/PaginationControls'
 import {
   categoryApi,
   customerApi,
@@ -75,7 +76,9 @@ type EntityConfig = {
   title: string
   singular: string
   writePermission: string
-  list: (params?: Record<string, unknown>) => Promise<Record<string, unknown>[]>
+  list: (
+    params?: Record<string, unknown>,
+  ) => Promise<Record<string, unknown>[] | import('@/types/api').PageResponse<Record<string, unknown>>>
   get: (id: string) => Promise<Record<string, unknown>>
   create: (payload: Record<string, unknown>) => Promise<unknown>
   update?: (id: string, payload: Record<string, unknown>) => Promise<unknown>
@@ -238,7 +241,10 @@ const configs: Record<EntityKind, EntityConfig> = {
     writePermission: 'customers:write',
     titleField: 'companyName',
     searchable: true,
-    list: (params) => customerApi.list(params).then((rows) => rows as unknown as Record<string, unknown>[]),
+    list: (params) =>
+      customerApi
+        .list(params)
+        .then((page) => page as unknown as import('@/types/api').PageResponse<Record<string, unknown>>),
     get: (id) => customerApi.get(id).then((row) => row as unknown as Record<string, unknown>),
     create: (payload) => customerApi.create(payload as never),
     update: (id, payload) => customerApi.update(id, payload as never),
@@ -287,7 +293,10 @@ const configs: Record<EntityKind, EntityConfig> = {
     writePermission: 'suppliers:write',
     titleField: 'companyName',
     searchable: true,
-    list: (params) => supplierApi.list(params).then((rows) => rows as unknown as Record<string, unknown>[]),
+    list: (params) =>
+      supplierApi
+        .list(params)
+        .then((page) => page as unknown as import('@/types/api').PageResponse<Record<string, unknown>>),
     get: (id) => supplierApi.get(id).then((row) => row as unknown as Record<string, unknown>),
     create: (payload) => supplierApi.create(payload as never),
     update: (id, payload) => supplierApi.update(id, payload as never),
@@ -338,7 +347,10 @@ const configs: Record<EntityKind, EntityConfig> = {
     writePermission: 'products:write',
     titleField: 'name',
     searchable: true,
-    list: (params) => productApi.list(params).then((rows) => rows as unknown as Record<string, unknown>[]),
+    list: (params) =>
+      productApi
+        .list(params)
+        .then((page) => page as unknown as import('@/types/api').PageResponse<Record<string, unknown>>),
     get: (id) => productApi.get(id).then((row) => row as unknown as Record<string, unknown>),
     create: (payload) => productApi.create(payload as never),
     update: (id, payload) => productApi.update(id, payload as never),
@@ -576,6 +588,8 @@ export function EntityListPage({ kind }: { kind: EntityKind }) {
   const [search, setSearch] = useState(searchParams.get('q') ?? '')
   const deferredSearch = useDeferredValue(search.trim())
   const serverSearchable = kind === 'customers' || kind === 'suppliers' || kind === 'products'
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(20)
 
   useEffect(() => {
     const next = searchParams.get('q') ?? ''
@@ -589,18 +603,31 @@ export function EntityListPage({ kind }: { kind: EntityKind }) {
     if (deferredSearch) next.set('q', deferredSearch)
     else next.delete('q')
     setSearchParams(next, { replace: true })
+    setPage(0)
   }, [deferredSearch, searchParams, setSearchParams])
 
-  const { data, isLoading } = useQuery({
-    queryKey: [kind, deferredSearch],
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: [kind, deferredSearch, page, size],
     queryFn: () =>
       config.list({
-        size: 50,
+        page,
+        size,
         ...(serverSearchable && deferredSearch ? { search: deferredSearch } : {}),
       }),
   })
+  const pageData = useMemo(() => {
+    if (!data) return { content: [] as Record<string, unknown>[], totalElements: 0, totalPages: 0 }
+    if (Array.isArray(data)) {
+      return { content: data, totalElements: data.length, totalPages: 1 }
+    }
+    return {
+      content: data.content ?? [],
+      totalElements: data.totalElements ?? 0,
+      totalPages: data.totalPages ?? 0,
+    }
+  }, [data])
   const rows = useMemo(() => {
-    const all = data ?? []
+    const all = pageData.content
     if (serverSearchable || !deferredSearch) return all
     const needle = deferredSearch.toLowerCase()
     return all.filter((row) =>
@@ -610,7 +637,7 @@ export function EntityListPage({ kind }: { kind: EntityKind }) {
           .includes(needle),
       ),
     )
-  }, [data, deferredSearch, listFields, serverSearchable])
+  }, [pageData.content, deferredSearch, listFields, serverSearchable])
   return (
     <ListPageShell
       header={
@@ -643,6 +670,20 @@ export function EntityListPage({ kind }: { kind: EntityKind }) {
               />
             </div>
           ) : undefined
+        }
+        footer={
+          <PaginationControls
+            page={page}
+            size={size}
+            totalElements={pageData.totalElements}
+            totalPages={pageData.totalPages}
+            busy={isFetching}
+            onPageChange={setPage}
+            onSizeChange={(next) => {
+              setSize(next)
+              setPage(0)
+            }}
+          />
         }
       >
         {isLoading ? (

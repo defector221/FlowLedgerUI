@@ -26,7 +26,9 @@ import { resolveDefaultWarehouseId } from '@/lib/warehouse'
 import { currency, customerLabel, supplierLabel } from '@/lib/utils'
 import { PartySelectLabel } from '@/components/party/PartySelectLabel'
 import { PageHeader, EmptyState, ListPageShell, ListTablePanel, ListPanelMessage } from '@/components/layout/PageChrome'
+import { PaginationControls } from '@/components/ui/PaginationControls'
 import { useAuth } from '@/features/auth/auth'
+import type { PageResponse } from '@/types/api'
 import {
   Badge,
   Button,
@@ -44,19 +46,31 @@ import {
   Textarea,
 } from '@/components/ui'
 
-const loaders: Record<string, () => Promise<Record<string, unknown>[]>> = {
-  quotations: () => salesApi.listQuotations(),
-  orders: () => salesApi.listOrders(),
-  challans: () => salesApi.listChallans(),
-  returns: () => salesApi.listReturns(),
-  'credit-notes': () => salesApi.listCreditNotes(),
-  invoices: () => salesApi.listInvoices().then((rows) => rows as unknown as Record<string, unknown>[]),
-  'purchase-orders': () => purchaseApi.listOrders(),
-  grn: () => purchaseApi.listGrn(),
-  'purchase-invoices': () => purchaseApi.listInvoices(),
-  'purchase-returns': () => purchaseApi.listReturns(),
-  received: () => paymentApi.listReceived().then((rows) => rows as unknown as Record<string, unknown>[]),
-  'suppliers-payments': () => paymentApi.listSupplier().then((rows) => rows as unknown as Record<string, unknown>[]),
+type PageParams = { page: number; size: number }
+
+const loaders: Record<string, (params: PageParams) => Promise<PageResponse<Record<string, unknown>>>> = {
+  quotations: (p) => salesApi.listQuotations(p),
+  orders: (p) => salesApi.listOrders(p),
+  challans: (p) => salesApi.listChallans(p),
+  returns: (p) => salesApi.listReturns(p),
+  'credit-notes': (p) => salesApi.listCreditNotes(p),
+  invoices: (p) =>
+    salesApi.listInvoices(p).then((page) => ({
+      ...page,
+      content: page.content as unknown as Record<string, unknown>[],
+    })),
+  'purchase-orders': (p) => purchaseApi.listOrders(p),
+  grn: (p) => purchaseApi.listGrn(p),
+  'purchase-invoices': (p) => purchaseApi.listInvoices(p),
+  'purchase-returns': (p) => purchaseApi.listReturns(p),
+  received: async (p) => {
+    const rows = (await paymentApi.listReceived()) as unknown as Record<string, unknown>[]
+    return { content: rows, page: p.page, size: p.size, totalElements: rows.length, totalPages: 1 }
+  },
+  'suppliers-payments': async (p) => {
+    const rows = (await paymentApi.listSupplier()) as unknown as Record<string, unknown>[]
+    return { content: rows, page: p.page, size: p.size, totalElements: rows.length, totalPages: 1 }
+  },
 }
 
 function documentNumber(row: Record<string, unknown>) {
@@ -132,18 +146,24 @@ export function DocumentListPage({
   const { can } = useAuth()
   const canWrite = can(writePermissionByEndpoint[endpoint] ?? 'never')
   const showCreate = Boolean(createPath && canWrite)
-  const { data, isLoading } = useQuery({ queryKey: [endpoint], queryFn: loaders[endpoint], enabled: !unavailable })
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(20)
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: [endpoint, page, size],
+    queryFn: () => loaders[endpoint]({ page, size }),
+    enabled: !unavailable,
+  })
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'party-labels'],
-    queryFn: () => customerApi.list({ size: 200 }),
+    queryFn: () => customerApi.listAll({ size: 200 }),
   })
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'party-labels'],
-    queryFn: () => supplierApi.list({ size: 200 }),
+    queryFn: () => supplierApi.listAll({ size: 200 }),
   })
   const { data: challansForOrders = [] } = useQuery({
-    queryKey: ['challans'],
-    queryFn: salesApi.listChallans,
+    queryKey: ['challans', 'all-for-orders'],
+    queryFn: () => salesApi.listChallans({ size: 200 }).then((p) => p.content),
     enabled: endpoint === 'orders' && canWrite,
   })
   const workflowEntityType = endpoint === 'orders' ? 'SALES_ORDER' : endpoint === 'quotations' ? 'QUOTATION' : null
@@ -180,7 +200,7 @@ export function DocumentListPage({
     queryFn: organizationApi.settings,
     enabled: needsWarehouse,
   })
-  const rows = data ?? []
+  const rows = data?.content ?? []
   const showActions =
     endpoint === 'invoices' || endpoint === 'purchase-invoices' || (canWrite && actionEndpoints.has(endpoint))
   const defaultWarehouseId = resolveDefaultWarehouseId(warehouses, orgSettings?.defaultWarehouseId)
@@ -262,7 +282,7 @@ export function DocumentListPage({
       const message = getApiErrorMessage(error, 'Unable to convert order to challan')
       if (/already exists/i.test(message)) {
         try {
-          const challans = await salesApi.listChallans()
+          const challans = await salesApi.listChallans({ size: 200 }).then((p) => p.content)
           const found = challans.find((row) => String(row.salesOrderId) === id)
           if (found?.id) {
             toast.message('Delivery challan already exists for this order')
@@ -322,12 +342,13 @@ export function DocumentListPage({
     const warehouseId = requireWarehouse()
     if (!warehouseId) return
     try {
-      await purchaseApi.createGrnFromOrder(id, {
+      const grn = await purchaseApi.createGrnFromOrder(id, {
         warehouseId,
         receiptDate: new Date().toISOString().slice(0, 10),
       })
       await queryClient.invalidateQueries({ queryKey: ['grn'] })
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
+      if (grn?.id) navigate(`/purchases/grn/${String(grn.id)}`)
       toast.success('Goods receipt created from purchase order')
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Unable to create goods receipt'))
@@ -438,7 +459,22 @@ export function DocumentListPage({
         />
       }
     >
-      <ListTablePanel>
+      <ListTablePanel
+        footer={
+          <PaginationControls
+            page={page}
+            size={size}
+            totalElements={data?.totalElements ?? 0}
+            totalPages={data?.totalPages ?? 0}
+            busy={isFetching}
+            onPageChange={setPage}
+            onSizeChange={(next) => {
+              setSize(next)
+              setPage(0)
+            }}
+          />
+        }
+      >
         {unavailable ? (
           <ListPanelMessage>
             <EmptyState
@@ -508,6 +544,17 @@ export function DocumentListPage({
                             className="font-medium text-teal-700 hover:underline"
                             to={`/purchases/invoices/${row.id}`}
                           >
+                            {documentNumber(row)}
+                          </Link>
+                        ) : endpoint === 'purchase-orders' ? (
+                          <Link
+                            className="font-medium text-teal-700 hover:underline"
+                            to={`/purchases/orders/${row.id}`}
+                          >
+                            {documentNumber(row)}
+                          </Link>
+                        ) : endpoint === 'grn' ? (
+                          <Link className="font-medium text-teal-700 hover:underline" to={`/purchases/grn/${row.id}`}>
                             {documentNumber(row)}
                           </Link>
                         ) : endpoint === 'received' ? (
@@ -636,14 +683,26 @@ export function DocumentListPage({
                         <td className="p-3">
                           <div className="flex flex-wrap gap-2">
                             {status === 'DRAFT' && (
-                              <Button variant="outline" size="sm" onClick={() => confirmPurchaseOrder(String(row.id))}>
-                                Confirm
-                              </Button>
+                              <>
+                                <Link
+                                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                  to={`/purchases/orders/${row.id}/edit`}
+                                >
+                                  Edit
+                                </Link>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => confirmPurchaseOrder(String(row.id))}
+                                >
+                                  Confirm
+                                </Button>
+                              </>
                             )}
                             <Button
                               variant="outline"
                               size="sm"
-                              disabled={cancelled}
+                              disabled={cancelled || status !== 'CONFIRMED'}
                               onClick={() => createGrnFromOrder(String(row.id))}
                             >
                               Create GRN
@@ -651,7 +710,7 @@ export function DocumentListPage({
                             <Button
                               variant="outline"
                               size="sm"
-                              disabled={cancelled}
+                              disabled={cancelled || status !== 'CONFIRMED'}
                               onClick={() => createPurchaseInvoiceFromOrder(String(row.id))}
                             >
                               Create invoice
@@ -806,7 +865,7 @@ function useLineItems(defaultRateKey: 'sellingPrice' | 'purchasePrice' = 'sellin
   const [lines, setLines] = useState<Line[]>([{ id: 1, ...defaultLine() }])
   const { data: allProducts = [], isLoading: loadingProducts } = useQuery({
     queryKey: ['products', 'document-lines'],
-    queryFn: () => productApi.list({ active: true, size: 100 }),
+    queryFn: () => productApi.listAll({ active: true, size: 100 }),
     enabled: defaultRateKey !== 'purchasePrice',
   })
   const { data: catalog = [], isLoading: loadingCatalog } = useQuery({
@@ -1134,7 +1193,7 @@ export function CreateInvoicePage() {
   })
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'invoice'],
-    queryFn: () => customerApi.list({ size: 100 }),
+    queryFn: () => customerApi.listAll({ size: 100 }),
   })
   const { data: invoiceTemplates = [] } = useQuery({
     queryKey: ['templates', 'SALES_INVOICE'],
@@ -1520,7 +1579,7 @@ export function CreateQuotationPage() {
   })
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'quotation'],
-    queryFn: () => customerApi.list({ size: 100 }),
+    queryFn: () => customerApi.listAll({ size: 100 }),
   })
 
   const save = form.handleSubmit(async (values) => {
@@ -1684,7 +1743,7 @@ export function CreateSalesOrderPage() {
   })
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'sales-order'],
-    queryFn: () => customerApi.list({ size: 100 }),
+    queryFn: () => customerApi.listAll({ size: 100 }),
   })
 
   const applyCustomerDefaults = (customerId: string) => {
@@ -1849,8 +1908,14 @@ export function CreateChallanPage() {
     resolver: zodResolver(convertChallanSchema),
     defaultValues: { salesOrderId: '', warehouseId: '' },
   })
-  const { data: orders = [] } = useQuery({ queryKey: ['orders'], queryFn: salesApi.listOrders })
-  const { data: challans = [] } = useQuery({ queryKey: ['challans'], queryFn: salesApi.listChallans })
+  const { data: orders = [] } = useQuery({
+    queryKey: ['orders', 'all'],
+    queryFn: () => salesApi.listOrders({ size: 200 }).then((p) => p.content),
+  })
+  const { data: challans = [] } = useQuery({
+    queryKey: ['challans', 'all'],
+    queryFn: () => salesApi.listChallans({ size: 200 }).then((p) => p.content),
+  })
   const { data: warehouses = [] } = useQuery({ queryKey: ['warehouses'], queryFn: warehouseApi.list })
   const { data: orgSettings } = useQuery({
     queryKey: ['organization', 'settings'],
@@ -1858,7 +1923,7 @@ export function CreateChallanPage() {
   })
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'party-labels'],
-    queryFn: () => customerApi.list({ size: 200 }),
+    queryFn: () => customerApi.listAll({ size: 200 }),
   })
 
   useEffect(() => {
@@ -1906,7 +1971,7 @@ export function CreateChallanPage() {
       if (/already exists/i.test(message) && goToExistingChallan(values.salesOrderId)) return
       if (/already exists/i.test(message)) {
         try {
-          const latest = await salesApi.listChallans()
+          const latest = await salesApi.listChallans({ size: 200 }).then((p) => p.content)
           const found = latest.find((row) => String(row.salesOrderId) === values.salesOrderId)
           if (found?.id) {
             toast.message('Delivery challan already exists for this order')
@@ -2003,7 +2068,10 @@ export function CreateGrnPage() {
       confirmAfterCreate: true,
     },
   })
-  const { data: orders = [] } = useQuery({ queryKey: ['purchase-orders'], queryFn: purchaseApi.listOrders })
+  const { data: orders = [] } = useQuery({
+    queryKey: ['purchase-orders', 'all'],
+    queryFn: () => purchaseApi.listOrders({ size: 200 }).then((p) => p.content),
+  })
   const { data: warehouses = [] } = useQuery({ queryKey: ['warehouses'], queryFn: warehouseApi.list })
   const { data: orgSettings } = useQuery({
     queryKey: ['organization', 'settings'],
@@ -2011,7 +2079,7 @@ export function CreateGrnPage() {
   })
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'party-labels'],
-    queryFn: () => supplierApi.list({ size: 200 }),
+    queryFn: () => supplierApi.listAll({ size: 200 }),
   })
 
   useEffect(() => {
@@ -2129,11 +2197,17 @@ export function CreatePurchaseInvoicePage() {
     },
   })
   const sourceType = form.watch('sourceType')
-  const { data: orders = [] } = useQuery({ queryKey: ['purchase-orders'], queryFn: purchaseApi.listOrders })
-  const { data: grns = [] } = useQuery({ queryKey: ['grn'], queryFn: purchaseApi.listGrn })
+  const { data: orders = [] } = useQuery({
+    queryKey: ['purchase-orders', 'all'],
+    queryFn: () => purchaseApi.listOrders({ size: 200 }).then((p) => p.content),
+  })
+  const { data: grns = [] } = useQuery({
+    queryKey: ['grn', 'all'],
+    queryFn: () => purchaseApi.listGrn({ size: 200 }).then((p) => p.content),
+  })
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'party-labels'],
-    queryFn: () => supplierApi.list({ size: 200 }),
+    queryFn: () => supplierApi.listAll({ size: 200 }),
   })
   const supplierNameById = useMemo(
     () => Object.fromEntries(suppliers.map((s) => [s.id, supplierLabel(s)])),
@@ -2227,6 +2301,8 @@ const purchaseOrderSchema = z.object({
 })
 
 export function CreatePurchaseOrderPage() {
+  const { id: editId } = useParams()
+  const isEdit = Boolean(editId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const form = useForm({
@@ -2251,12 +2327,43 @@ export function CreatePurchaseOrderPage() {
   } = useLineItems('purchasePrice', supplierId)
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'po'],
-    queryFn: () => supplierApi.list({ size: 100 }),
+    queryFn: () => supplierApi.listAll({ size: 100 }),
+  })
+  const { data: existing, isLoading: loadingExisting } = useQuery({
+    queryKey: ['purchase-order', editId],
+    queryFn: () => purchaseApi.getOrder(editId!),
+    enabled: isEdit,
   })
 
   useEffect(() => {
+    if (!existing) return
+    form.reset({
+      supplierId: String(existing.supplierId ?? ''),
+      orderDate: String(existing.orderDate ?? new Date().toISOString().slice(0, 10)),
+      notes: String(existing.notes ?? ''),
+    })
+    const existingLines = (existing.items as Array<Record<string, unknown>> | undefined) ?? []
+    replaceLines(
+      existingLines.map((item, index) => ({
+        id: index + 1,
+        productId: String(item.productId ?? ''),
+        description: String(item.description ?? ''),
+        quantity: Number(item.quantity ?? 1),
+        rate: Number(item.rate ?? 0),
+        discountPercent: Number(item.discountPercent ?? 0),
+        taxRate: Number(item.taxRate ?? 0),
+        taxType: String(item.taxType ?? 'GST') as TaxType,
+        splitStrategy: String(item.splitStrategy ?? 'PLACE_OF_SUPPLY') as SplitStrategy,
+        cgstSharePercent: Number(item.cgstSharePercent ?? 50),
+        sgstSharePercent: Number(item.sgstSharePercent ?? 50),
+      })),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existing])
+
+  useEffect(() => {
+    if (isEdit) return
     replaceLines([])
-    // Supplier changes intentionally reset lines that may not belong to the new catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplierId])
 
@@ -2264,13 +2371,14 @@ export function CreatePurchaseOrderPage() {
     try {
       const items = validLines()
       if (!items.length) throw new Error('Add at least one line item')
-      await purchaseApi.createOrder({
+      const payload = {
         supplierId: values.supplierId,
         orderDate: values.orderDate,
         notes: values.notes,
         items: items.map(
           ({
             productId,
+            description,
             quantity,
             rate,
             discountPercent,
@@ -2281,6 +2389,7 @@ export function CreatePurchaseOrderPage() {
             sgstSharePercent,
           }) => ({
             productId,
+            description,
             quantity,
             rate,
             discountPercent,
@@ -2291,23 +2400,50 @@ export function CreatePurchaseOrderPage() {
             sgstSharePercent,
           }),
         ),
-      })
+      }
+      const saved = isEdit ? await purchaseApi.updateOrder(editId!, payload) : await purchaseApi.createOrder(payload)
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
-      toast.success('Purchase order created')
-      navigate('/purchases/orders')
+      toast.success(isEdit ? 'Purchase order updated' : 'Purchase order created')
+      navigate(saved?.id ? `/purchases/orders/${String(saved.id)}` : '/purchases/orders')
     } catch (error) {
-      toast.error(getApiErrorMessage(error, 'Unable to create purchase order'))
+      toast.error(
+        getApiErrorMessage(error, isEdit ? 'Unable to update purchase order' : 'Unable to create purchase order'),
+      )
     }
   })
+
+  if (isEdit && loadingExisting) {
+    return <p className="py-16 text-center text-sm text-slate-500">Loading purchase order…</p>
+  }
+
+  if (isEdit && existing && String(existing.status ?? 'DRAFT') !== 'DRAFT') {
+    return (
+      <Card>
+        <CardContent className="space-y-4 py-10 text-center">
+          <p className="text-sm text-slate-600">
+            Purchase order {String(existing.poNumber ?? '')} is {String(existing.status)} and can no longer be edited.
+          </p>
+          <div className="flex justify-center gap-2">
+            <Button variant="outline" onClick={() => navigate(`/purchases/orders/${editId}`)}>
+              View purchase order
+            </Button>
+            <Button onClick={() => navigate('/purchases/orders')}>Back to list</Button>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap justify-between gap-3">
         <div>
-          <h1 className="page-title">Create purchase order</h1>
-          <p className="mt-1 text-sm text-slate-500">Order stock from a supplier with line items.</p>
+          <h1 className="page-title">{isEdit ? 'Edit purchase order' : 'Create purchase order'}</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {isEdit ? 'Update draft purchase order lines and header.' : 'Order stock from a supplier with line items.'}
+          </p>
         </div>
-        <Button onClick={save}>Save purchase order</Button>
+        <Button onClick={save}>{isEdit ? 'Save changes' : 'Save purchase order'}</Button>
       </div>
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
@@ -2435,22 +2571,23 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
   const allocations = form.watch('allocations') ?? []
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'payment'],
-    queryFn: () => customerApi.list({ size: 100 }),
+    queryFn: () => customerApi.listAll({ size: 100 }),
     enabled: partyType === 'CUSTOMER',
   })
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'payment'],
-    queryFn: () => supplierApi.list({ size: 100 }),
+    queryFn: () => supplierApi.listAll({ size: 100 }),
     enabled: partyType === 'SUPPLIER',
   })
   const { data: salesInvoices = [] } = useQuery({
     queryKey: ['invoices', 'payment-alloc', partyId],
-    queryFn: () => salesApi.listInvoices(partyId ? { customerId: partyId } : undefined),
+    queryFn: () =>
+      salesApi.listInvoices({ ...(partyId ? { customerId: partyId } : {}), size: 200 }).then((p) => p.content),
     enabled: paymentType === 'RECEIPT',
   })
   const { data: purchaseInvoices = [] } = useQuery({
     queryKey: ['purchase-invoices', 'payment-alloc', partyId],
-    queryFn: () => purchaseApi.listInvoices(),
+    queryFn: () => purchaseApi.listInvoices({ size: 200 }).then((p) => p.content),
     enabled: paymentType === 'PAYMENT',
   })
 

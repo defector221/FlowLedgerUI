@@ -85,12 +85,12 @@ export function PosPage() {
   })
   const productSearch = useQuery({
     queryKey: ['products', 'pos-search', query],
-    queryFn: () => productApi.list({ search: query, active: true, size: 12 }),
+    queryFn: () => productApi.listAll({ search: query, active: true, size: 12 }),
     enabled: query.trim().length >= 2 && !/^\d{6,}$/.test(query.trim()),
   })
   const catalog = useQuery({
     queryKey: ['products', 'pos-catalog'],
-    queryFn: () => productApi.list({ active: true, size: 48 }),
+    queryFn: () => productApi.listAll({ active: true, size: 48 }),
     staleTime: 60_000,
   })
   const heldSales = useQuery({
@@ -101,7 +101,7 @@ export function PosPage() {
   })
   const customers = useQuery({
     queryKey: ['customers', 'pos', customerQuery],
-    queryFn: () => customerApi.list({ search: customerQuery.trim() || undefined, size: 8 }),
+    queryFn: () => customerApi.listAll({ search: customerQuery.trim() || undefined, size: 8 }),
     enabled: customerQuery.trim().length >= 2 || /^\d{3,}$/.test(customerQuery.trim().replace(/\D/g, '')),
   })
   const loyalty = useQuery({

@@ -34,7 +34,7 @@ export function RetailReturnsPage() {
   const stores = useQuery({ queryKey: ['retail', 'stores'], queryFn: () => retailApi.stores.list() })
   const products = useQuery({
     queryKey: ['products', 'retail-returns'],
-    queryFn: () => productApi.list({ active: true, size: 100 }),
+    queryFn: () => productApi.listAll({ active: true, size: 100 }),
   })
   const returns = useQuery({ queryKey: ['retail', 'returns'], queryFn: () => retailApi.returns.list() })
 

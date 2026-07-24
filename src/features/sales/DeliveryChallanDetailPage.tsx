@@ -113,7 +113,7 @@ export function DeliveryChallanDetailPage() {
   })
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'challan-detail'],
-    queryFn: () => customerApi.list({ size: 200 }),
+    queryFn: () => customerApi.listAll({ size: 200 }),
   })
   const { data: warehouses = [] } = useQuery({ queryKey: ['warehouses'], queryFn: warehouseApi.list })
   const { data: companies = [] } = useQuery({

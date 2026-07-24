@@ -52,7 +52,7 @@ export function CreateSupplierPricingEditor({
 }) {
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'catalog-options'],
-    queryFn: () => supplierApi.list({ archived: false, size: 200 }),
+    queryFn: () => supplierApi.listAll({ archived: false, size: 200 }),
   })
 
   useEffect(() => {

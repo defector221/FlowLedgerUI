@@ -1,7 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMemo, useState } from 'react'
-import { Building2, CalendarDays, CreditCard, Download, MapPin, Package, Truck, UserRound, Wallet } from 'lucide-react'
+import {
+  Building2,
+  CalendarDays,
+  CreditCard,
+  Download,
+  FileText,
+  MapPin,
+  Package,
+  RefreshCw,
+  Truck,
+  UserRound,
+  Wallet,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   Badge,
@@ -13,10 +25,13 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  Input,
+  Label,
   Skeleton,
   Table,
+  Textarea,
 } from '@/components/ui'
-import { customerApi, paymentApi, purchaseApi, salesApi, supplierApi, aiApi } from '@/services/api'
+import { customerApi, paymentApi, productApi, purchaseApi, salesApi, supplierApi, aiApi } from '@/services/api'
 import { getApiErrorMessage, notifyWorkflowApproval } from '@/lib/api-error'
 import { PageHeader } from '@/components/layout/PageChrome'
 import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
@@ -464,7 +479,12 @@ export function SalesInvoiceDetailPage() {
 
 export function PurchaseInvoiceDetailPage() {
   const { id = '' } = useParams()
-  const { data, isLoading, error } = useQuery({
+  const queryClient = useQueryClient()
+  const [editOpen, setEditOpen] = useState(false)
+  const [editDueDate, setEditDueDate] = useState('')
+  const [editSupplierInvoiceNumber, setEditSupplierInvoiceNumber] = useState('')
+  const [editNotes, setEditNotes] = useState('')
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['purchase-invoice', id],
     queryFn: () => purchaseApi.getInvoice(id),
     enabled: !!id,
@@ -475,6 +495,70 @@ export function PurchaseInvoiceDetailPage() {
     queryFn: () => supplierApi.get(supplierId),
     enabled: !!supplierId,
   })
+  const { data: products = [] } = useQuery({
+    queryKey: ['products', 'purchase-invoice-detail'],
+    queryFn: () => productApi.listAll({ size: 200 }),
+  })
+  const productNameById = useMemo(
+    () => Object.fromEntries(products.map((p) => [p.id, p.name])) as Record<string, string>,
+    [products],
+  )
+
+  const items = (data?.items as Array<Record<string, unknown>> | undefined) ?? []
+  const status = String(data?.status ?? 'DRAFT')
+  const isDraft = status === 'DRAFT'
+  const isCancelled = status === 'CANCELLED'
+  const isPaidLike = status === 'PAID' || Number(data?.amountPaid ?? 0) > 0
+  const canCancel = !isCancelled && !isPaidLike
+  const outstanding = Number(data?.outstandingAmount ?? 0)
+
+  const openEdit = () => {
+    setEditDueDate(data?.dueDate ? String(data.dueDate).slice(0, 10) : '')
+    setEditSupplierInvoiceNumber(String(data?.supplierInvoiceNumber ?? ''))
+    setEditNotes(String(data?.notes ?? ''))
+    setEditOpen(true)
+  }
+
+  const saveEdit = async () => {
+    try {
+      await purchaseApi.updateInvoice(id, {
+        invoiceDate: data?.invoiceDate,
+        dueDate: editDueDate || undefined,
+        supplierInvoiceNumber: editSupplierInvoiceNumber || undefined,
+        placeOfSupply: data?.placeOfSupply,
+        taxInclusive: data?.taxInclusive,
+        notes: editNotes,
+      })
+      await queryClient.invalidateQueries({ queryKey: ['purchase-invoice', id] })
+      await queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] })
+      setEditOpen(false)
+      toast.success('Purchase invoice updated')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Unable to update purchase invoice'))
+    }
+  }
+
+  const confirmInvoice = async () => {
+    try {
+      await purchaseApi.confirmInvoice(id)
+      await queryClient.invalidateQueries({ queryKey: ['purchase-invoice', id] })
+      await queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] })
+      toast.success('Purchase invoice confirmed')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Unable to confirm purchase invoice'))
+    }
+  }
+
+  const cancelInvoice = async () => {
+    try {
+      await purchaseApi.cancelInvoice(id)
+      await queryClient.invalidateQueries({ queryKey: ['purchase-invoice', id] })
+      await queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] })
+      toast.success('Purchase invoice cancelled')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Unable to cancel purchase invoice'))
+    }
+  }
 
   if (isLoading) return <Skeleton className="h-48 w-full" />
   if (error || !data) {
@@ -492,34 +576,253 @@ export function PurchaseInvoiceDetailPage() {
         title={String(data.invoiceNumber ?? 'Purchase invoice')}
         actions={
           <>
-            <Badge>{String(data.status ?? 'DRAFT')}</Badge>
+            <Badge variant={isCancelled ? 'danger' : status === 'PAID' ? 'success' : isDraft ? 'warning' : 'default'}>
+              {status}
+            </Badge>
+            <Button variant="outline" onClick={() => refetch()}>
+              <RefreshCw className="size-4" />
+              Refresh
+            </Button>
+            {isDraft && (
+              <>
+                <Button variant="outline" onClick={openEdit}>
+                  Edit
+                </Button>
+                <Button onClick={confirmInvoice}>Confirm</Button>
+              </>
+            )}
+            {canCancel && (
+              <Button variant="outline" onClick={cancelInvoice}>
+                Cancel
+              </Button>
+            )}
             <Button variant="outline" asChild>
               <Link to="/purchases/invoices">Back to list</Link>
             </Button>
           </>
         }
       />
-      <Card>
-        <CardHeader>
-          <p className="text-sm font-semibold text-slate-800">Summary</p>
-        </CardHeader>
-        <CardContent className="grid gap-3 text-sm text-slate-600 sm:grid-cols-2">
-          <p>Date: {String(data.invoiceDate ?? '—')}</p>
-          <p>Supplier invoice: {String(data.supplierInvoiceNumber ?? '—')}</p>
-          <p>
-            Supplier:{' '}
-            {supplier ? (
+
+      <DocumentSummaryCard
+        title="Purchase Invoice Summary"
+        documentNumber={String(data.invoiceNumber ?? '')}
+        status={status}
+        statusVariant={isCancelled ? 'danger' : status === 'PAID' ? 'success' : isDraft ? 'warning' : 'default'}
+        createdAt={data.createdAt ? String(data.createdAt) : undefined}
+        notes={data.notes ? String(data.notes) : undefined}
+        fields={[
+          {
+            key: 'supplier',
+            label: 'Supplier',
+            icon: Building2,
+            iconTone: 'violet',
+            value: supplier ? (
               <Link className="font-medium text-teal-700 hover:underline" to={`/suppliers/${supplier.id}`}>
                 <PartySelectLabel party={supplier} />
               </Link>
             ) : (
               String(data.supplierId ?? '—')
-            )}
-          </p>
-          <p>Supplier GSTIN: {String(data.supplierGstin ?? '—')}</p>
-          <p>Grand total: {formatMoney(data.grandTotal)}</p>
+            ),
+            detail: data.supplierGstin ? `GSTIN: ${String(data.supplierGstin)}` : undefined,
+          },
+          {
+            key: 'date',
+            label: 'Invoice date',
+            icon: CalendarDays,
+            iconTone: 'blue',
+            value: String(data.invoiceDate ?? '—'),
+          },
+          {
+            key: 'due',
+            label: 'Due date',
+            icon: CalendarDays,
+            iconTone: 'amber',
+            value: String(data.dueDate ?? '—'),
+          },
+          {
+            key: 'supplierInvoice',
+            label: 'Supplier invoice #',
+            icon: FileText,
+            iconTone: 'slate',
+            value: String(data.supplierInvoiceNumber ?? '—'),
+          },
+          {
+            key: 'payment',
+            label: 'Payment',
+            icon: Wallet,
+            iconTone: 'teal',
+            value: String(data.paymentStatus ?? 'UNPAID'),
+            detail: `Paid ${formatMoney(data.amountPaid)} · Outstanding ${formatMoney(outstanding)}`,
+          },
+          ...(data.purchaseOrderId
+            ? [
+                {
+                  key: 'po',
+                  label: 'Purchase order',
+                  icon: Package,
+                  iconTone: 'blue' as const,
+                  value: (
+                    <Link
+                      className="font-medium text-teal-700 hover:underline"
+                      to={`/purchases/orders/${String(data.purchaseOrderId)}`}
+                    >
+                      Open purchase order
+                    </Link>
+                  ),
+                },
+              ]
+            : []),
+          ...(data.goodsReceiptId
+            ? [
+                {
+                  key: 'grn',
+                  label: 'Goods receipt',
+                  icon: Package,
+                  iconTone: 'teal' as const,
+                  value: (
+                    <Link
+                      className="font-medium text-teal-700 hover:underline"
+                      to={`/purchases/grn/${String(data.goodsReceiptId)}`}
+                    >
+                      Open GRN
+                    </Link>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+
+      <Card>
+        <CardHeader>
+          <p className="text-sm font-semibold text-slate-800">Line items</p>
+        </CardHeader>
+        <CardContent className="overflow-x-auto p-0">
+          <Table className="min-w-[42rem]">
+            <thead>
+              <tr className="border-b bg-slate-50/80">
+                <th className="p-3 text-left text-xs font-semibold text-slate-500">ITEM</th>
+                <th className="p-3 text-right text-xs font-semibold text-slate-500">QTY</th>
+                <th className="p-3 text-right text-xs font-semibold text-slate-500">RATE</th>
+                <th className="p-3 text-right text-xs font-semibold text-slate-500">TAX %</th>
+                <th className="p-3 text-right text-xs font-semibold text-slate-500">AMOUNT</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length ? (
+                items.map((item, idx) => {
+                  const productId = item.productId ? String(item.productId) : ''
+                  const name = (item.description as string) || productNameById[productId] || '—'
+                  return (
+                    <tr key={String(item.id ?? idx)} className="border-b last:border-0">
+                      <td className="p-3">
+                        <div className="font-medium text-slate-900">{name}</div>
+                        {item.hsnSacCode ? (
+                          <div className="text-xs text-slate-400">HSN {String(item.hsnSacCode)}</div>
+                        ) : null}
+                      </td>
+                      <td className="p-3 text-right tabular-nums">{formatQty(item.quantity as number)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatMoney(item.rate)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatQty((item.taxRate as number) ?? 0)}</td>
+                      <td className="p-3 text-right font-medium tabular-nums text-slate-900">
+                        {formatMoney(item.lineTotal)}
+                      </td>
+                    </tr>
+                  )
+                })
+              ) : (
+                <tr>
+                  <td colSpan={5} className="p-4 text-sm text-slate-500">
+                    No line items.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </Table>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <p className="text-sm font-semibold text-slate-800">Totals</p>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm text-slate-600 sm:max-w-sm sm:ml-auto">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <b>{formatMoney(data.subtotal)}</b>
+          </div>
+          <div className="flex justify-between">
+            <span>Discount</span>
+            <b>−{formatMoney(data.discountTotal)}</b>
+          </div>
+          <div className="flex justify-between">
+            <span>CGST / SGST / IGST</span>
+            <b>
+              {formatMoney(data.cgstTotal)} / {formatMoney(data.sgstTotal)} / {formatMoney(data.igstTotal)}
+            </b>
+          </div>
+          {Number(data.shippingCharges ?? 0) > 0 ? (
+            <div className="flex justify-between">
+              <span>Shipping</span>
+              <b>{formatMoney(data.shippingCharges)}</b>
+            </div>
+          ) : null}
+          <div className="flex justify-between border-t pt-2 text-base font-semibold text-slate-900">
+            <span>Grand total</span>
+            <span>{formatMoney(data.grandTotal)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Paid</span>
+            <b>{formatMoney(data.amountPaid)}</b>
+          </div>
+          <div className="flex justify-between font-medium text-slate-900">
+            <span>Outstanding</span>
+            <b>{formatMoney(outstanding)}</b>
+          </div>
+        </CardContent>
+      </Card>
+
+      {data.notes ? (
+        <Card>
+          <CardHeader>
+            <p className="text-sm font-semibold text-slate-800">Notes</p>
+          </CardHeader>
+          <CardContent className="text-sm text-slate-600">{String(data.notes)}</CardContent>
+        </Card>
+      ) : null}
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogTitle className="text-lg font-semibold">Edit purchase invoice</DialogTitle>
+          <p className="mt-1 text-sm text-slate-500">
+            Update supplier reference, due date, and notes for {String(data.invoiceNumber ?? 'this invoice')}.
+          </p>
+          <div className="mt-4 space-y-3">
+            <div className="space-y-1.5">
+              <Label>Supplier invoice number</Label>
+              <Input
+                value={editSupplierInvoiceNumber}
+                onChange={(e) => setEditSupplierInvoiceNumber(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Due date</Label>
+              <Input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Notes</Label>
+              <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} rows={3} />
+            </div>
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={saveEdit}>Save changes</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

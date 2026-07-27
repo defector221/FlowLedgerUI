@@ -82,8 +82,8 @@ export function VouchersPage() {
           subtitle="Create, approve, and post finance vouchers to the general ledger."
           actions={
             <>
-              <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
-                <RefreshCw className="size-4" />
+              <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+                <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
               <Button asChild>

@@ -8,6 +8,7 @@ import {
   IndianRupee,
   Landmark,
   Receipt,
+  RefreshCw,
   Scale,
   TrendingUp,
   Wallet,
@@ -509,7 +510,8 @@ export function JournalsPage() {
           subtitle="Manual and system-generated double-entry vouchers."
           actions={
             <>
-              <Button variant="outline" onClick={() => refetch()}>
+              <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
               <Link

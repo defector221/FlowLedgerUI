@@ -45,7 +45,7 @@ export function GoodsReceiptDetailPage() {
   const [labelPromptOpen, setLabelPromptOpen] = useState(false)
   const [confirmedProductIds, setConfirmedProductIds] = useState<string[]>([])
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['grn', id],
     queryFn: () => purchaseApi.getGrn(id) as Promise<GoodsReceiptDoc>,
     enabled: !!id,
@@ -154,8 +154,13 @@ export function GoodsReceiptDetailPage() {
         actions={
           <>
             <Badge variant={cancelled ? 'danger' : 'default'}>{status}</Badge>
-            <Button variant="outline" className="cursor-pointer" onClick={() => refetch()}>
-              <RefreshCw className="size-4" />
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
             {status === 'DRAFT' && (

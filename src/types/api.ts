@@ -2132,3 +2132,156 @@ export interface RetailSyncResponse {
   status: RetailSyncStatus
   message: string | null
 }
+
+// —— Migration / import-export ——
+
+export type ImportModuleCode =
+  | 'BRANCH'
+  | 'STORE'
+  | 'WAREHOUSE'
+  | 'CUSTOMER'
+  | 'SUPPLIER'
+  | 'PRODUCT'
+  | 'BARCODE'
+  | 'COA'
+  | 'OPENING_STOCK'
+  | 'OPENING_BALANCE'
+  | 'SALES_INVOICE'
+  | 'PURCHASE_INVOICE'
+  | 'POS_SALE'
+  | 'JOURNAL_ENTRY'
+  | 'PAYMENT'
+  | 'RECEIPT'
+
+export type ImportJobStatus =
+  | 'PENDING'
+  | 'UPLOADED'
+  | 'DETECTED'
+  | 'MAPPED'
+  | 'VALIDATED'
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'COMPLETED_WITH_ERRORS'
+  | 'FAILED'
+
+export type ImportSourceType = 'CSV' | 'XLSX' | 'JSON' | 'XML' | 'GENERIC'
+
+export type ImportRowStatus = 'PENDING' | 'OK' | 'WARNING' | 'ERROR' | 'IMPORTED' | 'SKIPPED'
+
+export type ValidationSeverity = 'ERROR' | 'WARNING' | 'INFO'
+
+export type ExportFormat = 'CSV' | 'XLSX' | 'JSON'
+
+export type ExportJobStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
+
+export interface MigrationModuleInfo {
+  code: ImportModuleCode
+  displayName: string
+  dependsOn: string[]
+  fields: string[]
+}
+
+export interface ImportSourceInfo {
+  code: ImportSourceType
+  label: string
+  extensions: string[]
+}
+
+export interface MigrationFieldMapping {
+  sourceColumn: string
+  targetField: string
+  transform?: string | null
+  defaultValue?: string | null
+}
+
+export interface ImportJobResponse {
+  id: string
+  module: ImportModuleCode
+  sourceType: ImportSourceType
+  status: ImportJobStatus
+  fileName?: string | null
+  mappingProfileId?: string | null
+  totalRows: number
+  processedRows: number
+  successRows: number
+  errorRows: number
+  skippedRows: number
+  progressPct: number
+  columns: string[]
+  mapping: MigrationFieldMapping[]
+  errorSummary?: string | null
+  startedAt?: string | null
+  completedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ImportValidationError {
+  field: string
+  message: string
+  severity: ValidationSeverity
+}
+
+export interface ImportPreviewRow {
+  rowNumber: number
+  status: ImportRowStatus
+  raw: Record<string, unknown>
+  normalized: Record<string, unknown>
+  errors: ImportValidationError[]
+  entityType?: string | null
+  entityId?: string | null
+  message?: string | null
+}
+
+export interface ImportReportResponse {
+  id: string
+  jobId: string
+  summary: Record<string, unknown>
+  errorFileObjectKey?: string | null
+  createdAt: string
+}
+
+export interface ImportMappingProfileResponse {
+  id: string
+  name: string
+  module: ImportModuleCode
+  sourceLabel?: string | null
+  autoCreateMissing: boolean
+  mappings: MigrationFieldMapping[]
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateMappingProfileRequest {
+  name: string
+  module: ImportModuleCode
+  sourceLabel?: string
+  autoCreateMissing?: boolean
+  mappings: MigrationFieldMapping[]
+}
+
+export interface ExportJobResponse {
+  id: string
+  module: ImportModuleCode
+  format: ExportFormat
+  status: ExportJobStatus
+  fileName?: string | null
+  totalRows: number
+  errorMessage?: string | null
+  startedAt?: string | null
+  completedAt?: string | null
+  createdAt: string
+}
+
+export interface UpdateImportMappingRequest {
+  mappings: MigrationFieldMapping[]
+  mappingProfileId?: string
+  autoCreateMissing?: boolean
+}
+
+export interface CreateExportJobRequest {
+  module: ImportModuleCode
+  format: ExportFormat
+}

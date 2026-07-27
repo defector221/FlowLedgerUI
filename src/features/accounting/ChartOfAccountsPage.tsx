@@ -265,6 +265,7 @@ export function ChartOfAccountsPage() {
     data: tree = [],
     isLoading: loadingTree,
     refetch: refetchTree,
+    isFetching: fetchingTree,
   } = useQuery({
     queryKey: ['accounting', 'accounts', 'tree'],
     queryFn: accountingApi.accountTree,
@@ -273,6 +274,7 @@ export function ChartOfAccountsPage() {
     data: list = [],
     isLoading: loadingList,
     refetch: refetchList,
+    isFetching: fetchingList,
   } = useQuery({
     queryKey: ['accounting', 'accounts'],
     queryFn: accountingApi.listAccounts,
@@ -411,12 +413,15 @@ export function ChartOfAccountsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={fetchingTree || fetchingList}
                   onClick={() => {
-                    refetchTree()
-                    refetchList()
+                    void refetchTree()
+                    void refetchList()
                   }}
                 >
-                  <RefreshCw className="mr-1.5 size-4" />
+                  <RefreshCw
+                    className={cn('mr-1.5 size-4', (fetchingTree || fetchingList) && 'animate-spin')}
+                  />
                   Refresh
                 </Button>
                 <Button size="sm" onClick={openCreate}>

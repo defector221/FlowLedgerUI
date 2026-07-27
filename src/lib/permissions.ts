@@ -22,6 +22,9 @@ const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'retail:read',
     'AI_CHAT',
     'AI_RECOMMENDATION',
+    'MIGRATION_READ',
+    'MIGRATION_WRITE',
+    'MIGRATION_EXPORT',
   ],
   SALES_MANAGER: [
     'sales:read',
@@ -34,6 +37,8 @@ const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'retail:read',
     'retail:write',
     'AI_CHAT',
+    'MIGRATION_READ',
+    'MIGRATION_EXPORT',
   ],
   PURCHASE_MANAGER: [
     'purchases:read',
@@ -44,6 +49,8 @@ const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'payments:read',
     'payments:write',
     'AI_CHAT',
+    'MIGRATION_READ',
+    'MIGRATION_EXPORT',
   ],
   INVENTORY_MANAGER: [
     'inventory:read',
@@ -58,6 +65,8 @@ const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'retail:read',
     'AI_CHAT',
     'AI_RECOMMENDATION',
+    'MIGRATION_READ',
+    'MIGRATION_EXPORT',
   ],
   VIEWER: [
     'sales:read',
@@ -153,6 +162,18 @@ export function canManageRetailShifts(roles: RoleCode[] | undefined): boolean {
   return hasAnyRole(roles, ['RETAIL_CASHIER', 'RETAIL_STORE_MANAGER', 'RETAIL_ADMIN'])
 }
 
+/** Matches backend migration write APIs — org admin, accountant, or MIGRATION_WRITE. */
+export function canManageMigration(roles: RoleCode[] | undefined): boolean {
+  if (hasAnyRole(roles, ['ORGANIZATION_ADMIN', 'ACCOUNTANT'])) return true
+  return canAccess(roles, 'MIGRATION_WRITE')
+}
+
+/** View migration center, history, and exports. */
+export function canViewMigration(roles: RoleCode[] | undefined): boolean {
+  if (canManageMigration(roles)) return true
+  return canAccess(roles, 'MIGRATION_READ')
+}
+
 export const MODULE_PERMISSIONS = {
   dashboard: 'sales:read',
   customers: 'customers:read',
@@ -178,6 +199,7 @@ export const MODULE_PERMISSIONS = {
   ai: 'AI_CHAT',
   aiRecommendations: 'AI_RECOMMENDATION',
   aiWorkflow: 'AI_WORKFLOW',
+  migration: 'MIGRATION_READ',
 } as const
 
 export function canAccessModule(roles: RoleCode[] | undefined, module: keyof typeof MODULE_PERMISSIONS): boolean {

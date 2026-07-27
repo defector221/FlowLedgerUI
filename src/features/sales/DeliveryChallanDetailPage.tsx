@@ -86,6 +86,7 @@ export function DeliveryChallanDetailPage() {
     data: challan,
     isLoading,
     refetch,
+    isFetching,
   } = useQuery({ queryKey: ['challan', id], queryFn: () => salesApi.getChallan(id), enabled: !!id })
   const { data: settings } = useQuery({ queryKey: ['organization', 'ops-settings'], queryFn: organizationApi.settings })
   const { data: shipments = [] } = useQuery({
@@ -252,12 +253,13 @@ export function DeliveryChallanDetailPage() {
             <Badge variant={statusVariant}>{displayStatus}</Badge>
             <Button
               variant="outline"
+              disabled={isFetching}
               onClick={() => {
                 void refetch()
                 void refetchApprovals()
               }}
             >
-              <RefreshCw className="size-4" />
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
             {linkedInvoiceId ? (

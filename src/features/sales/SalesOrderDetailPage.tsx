@@ -67,7 +67,7 @@ export function SalesOrderDetailPage() {
     candidates: AllocationCandidate[]
   } | null>(null)
 
-  const { data, isLoading, refetch, error } = useQuery({
+  const { data, isLoading, refetch, error, isFetching } = useQuery({
     queryKey: ['sales-order', id],
     queryFn: () => salesApi.getOrder(id) as Promise<SalesOrderDoc>,
     enabled: !!id,
@@ -250,8 +250,13 @@ export function SalesOrderDetailPage() {
         actions={
           <>
             <Badge variant={statusVariant}>{displayStatus}</Badge>
-            <Button variant="outline" className="cursor-pointer" onClick={() => refetch()}>
-              <RefreshCw className="size-4" />
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
             {isDraft && !latestPending && !cancelled ? (

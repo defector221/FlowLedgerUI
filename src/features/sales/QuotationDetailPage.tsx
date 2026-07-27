@@ -53,7 +53,7 @@ export function QuotationDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const { data, isLoading, refetch, error } = useQuery({
+  const { data, isLoading, refetch, error, isFetching } = useQuery({
     queryKey: ['quotation', id],
     queryFn: () => salesApi.getQuotation(id) as Promise<QuotationDoc>,
     enabled: !!id,
@@ -110,8 +110,13 @@ export function QuotationDetailPage() {
         actions={
           <>
             <Badge>{status}</Badge>
-            <Button variant="outline" className="cursor-pointer" onClick={() => refetch()}>
-              <RefreshCw className="size-4" />
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
             {data.convertedToOrderId ? (

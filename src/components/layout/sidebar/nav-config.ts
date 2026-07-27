@@ -34,6 +34,7 @@ import {
   Wallet,
   Warehouse,
   Workflow,
+  ArrowDownUp,
 } from 'lucide-react'
 import type { MODULE_PERMISSIONS } from '@/lib/permissions'
 
@@ -504,6 +505,14 @@ export const NAV_ENTRIES: NavEntry[] = [
           label: 'Cash Drawers',
           icon: Wallet,
           module: 'retail',
+        },
+        {
+          id: 'admin-migration',
+          to: '/admin/migration',
+          label: 'Data Migration',
+          icon: ArrowDownUp,
+          module: 'migration',
+          keywords: ['import', 'export', 'migration', 'csv', 'excel'],
         },
         {
           id: 'admin-platform',

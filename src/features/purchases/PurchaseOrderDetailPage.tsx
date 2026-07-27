@@ -74,7 +74,7 @@ export function PurchaseOrderDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['purchase-order', id],
     queryFn: () => purchaseApi.getOrder(id) as Promise<PurchaseOrderDoc>,
     enabled: !!id,
@@ -225,8 +225,13 @@ export function PurchaseOrderDetailPage() {
         actions={
           <>
             <Badge variant={cancelled ? 'danger' : 'default'}>{status}</Badge>
-            <Button variant="outline" className="cursor-pointer" onClick={() => refetch()}>
-              <RefreshCw className="size-4" />
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
             {status === 'DRAFT' && (

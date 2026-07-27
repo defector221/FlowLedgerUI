@@ -523,7 +523,7 @@ export function PurchaseInvoiceDetailPage() {
   const [editDueDate, setEditDueDate] = useState('')
   const [editSupplierInvoiceNumber, setEditSupplierInvoiceNumber] = useState('')
   const [editNotes, setEditNotes] = useState('')
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['purchase-invoice', id],
     queryFn: () => purchaseApi.getInvoice(id),
     enabled: !!id,
@@ -623,8 +623,8 @@ export function PurchaseInvoiceDetailPage() {
             <Badge variant={isCancelled ? 'danger' : status === 'PAID' ? 'success' : isDraft ? 'warning' : 'default'}>
               {status}
             </Badge>
-            <Button variant="outline" onClick={() => refetch()}>
-              <RefreshCw className="size-4" />
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
             {isDraft && (

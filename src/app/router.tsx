@@ -11,6 +11,7 @@ import { EntityDetailPage, EntityFormPage, EntityListPage } from '@/features/sha
 import { InventoryPage, SimpleInventoryPage } from '@/features/inventory/InventoryPages'
 import { MobileScannerPage } from '@/features/inventory/MobileScannerPage'
 import { ProductImportWizardPage } from '@/features/import/ProductImportWizardPage'
+import { MigrationCenterPage, MigrationGuard } from '@/features/migration/MigrationCenterPage'
 import { LabelDesignerPage } from '@/features/labels/LabelDesignerPage'
 import {
   CreateChallanPage,
@@ -410,6 +411,14 @@ export const router = createBrowserRouter([
       { path: 'admin/warehouses', element: <AdminWarehousesPage /> },
       { path: 'admin/terminals', element: <TerminalsPage /> },
       { path: 'admin/cash-drawers', element: <CashDrawersPage /> },
+      {
+        path: 'admin/migration',
+        element: (
+          <MigrationGuard>
+            <MigrationCenterPage />
+          </MigrationGuard>
+        ),
+      },
       {
         path: 'settings/organization',
         element: (

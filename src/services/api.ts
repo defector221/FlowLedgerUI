@@ -89,6 +89,17 @@ import type {
   RetailLabelTemplate,
   RetailSyncRequest,
   RetailSyncResponse,
+  ImportModuleCode,
+  ImportJobResponse,
+  ImportPreviewRow,
+  ImportReportResponse,
+  ImportMappingProfileResponse,
+  CreateMappingProfileRequest,
+  ExportJobResponse,
+  CreateExportJobRequest,
+  UpdateImportMappingRequest,
+  MigrationModuleInfo,
+  ImportSourceInfo,
 } from '@/types/api'
 
 export const authApi = {
@@ -1689,4 +1700,43 @@ export const labelApi = {
     api.post('/labels/render', payload, { responseType: 'blob' }).then((r) => r.data as Blob),
   print: (payload: { templateId: string; productIds: string[]; copies?: number }) =>
     api.post('/products/barcodes/print', payload).then((r) => unwrapApi<import('@/types/api').BarcodePrintJobRecord>(r)),
+}
+
+export const migrationApi = {
+  modules: () => api.get('/migration/modules').then((r) => unwrapList<MigrationModuleInfo>(r)),
+  sources: () => api.get('/migration/sources').then((r) => unwrapList<ImportSourceInfo>(r)),
+  uploadImport: (file: File, module: ImportModuleCode) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('module', module)
+    return api.post('/migration/import/upload', form).then((r) => unwrapApi<ImportJobResponse>(r))
+  },
+  detectMapping: (jobId: string) =>
+    api.post(`/migration/import/${jobId}/detect`).then((r) => unwrapApi<ImportJobResponse>(r)),
+  updateMapping: (jobId: string, payload: UpdateImportMappingRequest) =>
+    api.put(`/migration/import/${jobId}/mapping`, payload).then((r) => unwrapApi<ImportJobResponse>(r)),
+  validate: (jobId: string) =>
+    api.post(`/migration/import/${jobId}/validate`).then((r) => unwrapApi<ImportJobResponse>(r)),
+  preview: (jobId: string, params?: { page?: number; size?: number }) =>
+    api.get(`/migration/import/${jobId}/preview`, { params }).then((r) => unwrapPageResponse<ImportPreviewRow>(r)),
+  updateRow: (jobId: string, rowNo: number, payload: Record<string, unknown>) =>
+    api
+      .patch(`/migration/import/${jobId}/rows/${rowNo}`, { normalized: payload })
+      .then((r) => unwrapApi<ImportPreviewRow>(r)),
+  commit: (jobId: string) =>
+    api.post(`/migration/import/${jobId}/commit`).then((r) => unwrapApi<ImportJobResponse>(r)),
+  getJob: (jobId: string) => api.get(`/migration/import/${jobId}`).then((r) => unwrapApi<ImportJobResponse>(r)),
+  getReport: (jobId: string) =>
+    api.get(`/migration/import/${jobId}/report`).then((r) => unwrapApi<ImportReportResponse>(r)),
+  history: (params?: { page?: number; size?: number }) =>
+    api.get('/migration/import/history', { params }).then((r) => unwrapPageResponse<ImportJobResponse>(r)),
+  listMappingProfiles: (params?: { module?: ImportModuleCode }) =>
+    api.get('/migration/mapping-profiles', { params }).then((r) => unwrapList<ImportMappingProfileResponse>(r)),
+  createMappingProfile: (payload: CreateMappingProfileRequest) =>
+    api.post('/migration/mapping-profiles', payload).then((r) => unwrapApi<ImportMappingProfileResponse>(r)),
+  exportData: (payload: CreateExportJobRequest) =>
+    api.post('/migration/export', payload).then((r) => unwrapApi<ExportJobResponse>(r)),
+  downloadExport: (jobId: string) => api.get(`/migration/export/${jobId}/download`, { responseType: 'blob' }),
+  downloadTemplate: (module: ImportModuleCode) =>
+    api.get(`/migration/templates/${module}`, { responseType: 'blob' }),
 }

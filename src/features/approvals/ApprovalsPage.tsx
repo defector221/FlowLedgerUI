@@ -67,8 +67,8 @@ export function ApprovalsPage() {
           title="Approvals"
           subtitle="Review pending approval requests across documents."
           actions={
-            <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
-              <RefreshCw className="size-4" />
+            <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
           }

@@ -45,6 +45,7 @@ import {
   type SupplierPriceDraft,
 } from './CreateSupplierPricingEditor'
 import { SupplierCatalogSection } from './SupplierCatalogSection'
+import { ProductIdentificationSection } from '@/features/products/ProductIdentificationSection'
 
 type EntityKind = 'customers' | 'suppliers' | 'products' | 'categories' | 'warehouses'
 
@@ -1100,6 +1101,7 @@ export function EntityDetailPage({ kind }: { kind: EntityKind }) {
       {(kind === 'products' || kind === 'suppliers') && (
         <SupplierCatalogSection kind={kind} ownerId={id} canWrite={canWrite} />
       )}
+      {kind === 'products' ? <ProductIdentificationSection productId={id} canWrite={canWrite} /> : null}
     </div>
   )
 }

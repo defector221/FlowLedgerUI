@@ -7,6 +7,8 @@ import {
   canAccess,
   canAccessModule,
   canManageOrganization,
+  canManageRetailShifts,
+  canManageRetailStores,
   canManageUsers,
   hasAnyRole,
   hasRole,
@@ -38,6 +40,8 @@ type AuthValue = {
   canAccessModule: (module: Parameters<typeof canAccessModule>[1]) => boolean
   canManageUsers: () => boolean
   canManageOrganization: () => boolean
+  canManageRetailStores: () => boolean
+  canManageRetailShifts: () => boolean
   needsOnboarding: boolean
 }
 
@@ -159,6 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       canAccessModule: (module) => canAccessModule(roles, module),
       canManageUsers: () => canManageUsers(roles),
       canManageOrganization: () => canManageOrganization(roles),
+      canManageRetailStores: () => canManageRetailStores(roles),
+      canManageRetailShifts: () => canManageRetailShifts(roles),
       needsOnboarding:
         !!session && !!organization && !organization.onboardingCompleted && hasRole(roles, 'ORGANIZATION_ADMIN'),
     }),

@@ -25,6 +25,9 @@ export type RoleCode =
   | 'RETAIL_STORE_MANAGER'
   | 'RETAIL_ADMIN'
   | 'RETAIL_REGIONAL_MANAGER'
+  | 'BRANCH_MANAGER'
+  | 'WAREHOUSE_MANAGER'
+  | 'REGIONAL_MANAGER'
 
 export interface UserResponse {
   id: string
@@ -151,6 +154,8 @@ export interface UpdateOrganizationSettingsRequest {
   settingsJson?: string
 }
 
+export type WarehouseType = 'CENTRAL' | 'BRANCH' | 'STORE' | 'TRANSIT'
+
 export interface CreateWarehouseRequest {
   warehouseCode?: string
   warehouseName: string
@@ -158,6 +163,9 @@ export interface CreateWarehouseRequest {
   address?: string
   contactPerson?: string
   phone?: string
+  warehouseType?: WarehouseType
+  branchId?: string
+  storeId?: string
 }
 
 export interface UpdateWarehouseRequest {
@@ -166,6 +174,9 @@ export interface UpdateWarehouseRequest {
   contactPerson?: string
   phone?: string
   active?: boolean
+  warehouseType?: WarehouseType
+  branchId?: string
+  storeId?: string
 }
 
 export interface WarehouseResponse {
@@ -177,6 +188,9 @@ export interface WarehouseResponse {
   phone: string | null
   defaultWarehouse: boolean
   active: boolean
+  warehouseType?: WarehouseType
+  branchId?: string | null
+  storeId?: string | null
 }
 
 export interface CreateCustomerRequest {
@@ -401,6 +415,7 @@ export interface SupplierCatalogItemResponse {
   supplierId: string
   supplierName: string
   supplierSku: string | null
+  supplierBarcode?: string | null
   supplierProductName: string | null
   purchasePrice: number
   currency: string
@@ -594,6 +609,11 @@ export interface DeliveryChallanItem {
   quantity: number
   quantityDispatched?: number
   unitName?: string | null
+  salesOrderItemId?: string
+  inventoryBatchId?: string
+  warehouseId?: string
+  allocationMode?: string
+  stockReservationId?: string
 }
 
 export interface DeliveryChallan {
@@ -1073,8 +1093,13 @@ export interface Branch {
   state?: string | null
   postalCode?: string | null
   country?: string | null
+  gstNumber?: string | null
+  pan?: string | null
+  phone?: string | null
+  email?: string | null
   active: boolean
   defaultBranch: boolean
+  headOffice?: boolean
 }
 
 export interface BranchRequest {
@@ -1085,8 +1110,112 @@ export interface BranchRequest {
   state?: string | null
   postalCode?: string | null
   country?: string | null
+  gstNumber?: string | null
+  pan?: string | null
+  phone?: string | null
+  email?: string | null
   active?: boolean | null
   defaultBranch?: boolean | null
+  headOffice?: boolean | null
+}
+
+export type StoreType =
+  | 'RETAIL'
+  | 'WHOLESALE'
+  | 'ONLINE'
+  | 'FRANCHISE'
+  | 'DARK_STORE'
+  | 'KIOSK'
+  | 'POPUP'
+  | 'DISTRIBUTION'
+
+export interface LocationContextRequest {
+  branchId?: string | null
+  storeId?: string | null
+  warehouseId?: string | null
+}
+
+export interface LocationContextResponse {
+  branchId?: string | null
+  storeId?: string | null
+  warehouseId?: string | null
+  accessToken: string
+  expiresIn: number
+}
+
+export interface AccessibleLocationResponse {
+  branches: { id: string; code: string; name: string; headOffice: boolean }[]
+  stores: { id: string; code: string; name: string; branchId: string }[]
+  warehouses: {
+    id: string
+    code: string
+    name: string
+    warehouseType: WarehouseType
+    branchId?: string | null
+  }[]
+}
+
+export interface AdminStore {
+  id: string
+  code: string
+  name: string
+  branchId?: string | null
+  storeType?: StoreType | null
+  warehouseId: string
+  phone?: string | null
+  email?: string | null
+  status: string
+  version?: number
+}
+
+export interface AdminStoreRequest {
+  code: string
+  name: string
+  branchId?: string
+  warehouseId: string
+  storeType?: StoreType
+  phone?: string
+  email?: string
+  status?: string
+}
+
+export interface AdminTerminal {
+  id: string
+  storeId: string
+  counterId?: string | null
+  code: string
+  name: string
+  deviceId?: string | null
+  status: string
+  version?: number
+}
+
+export interface AdminTerminalRequest {
+  storeId: string
+  counterId?: string | null
+  code: string
+  name: string
+  deviceId?: string
+  status?: string
+}
+
+export interface CashDrawer {
+  id: string
+  terminalId: string
+  drawerCode: string
+  drawerName: string
+  status: string
+  currentCashierId?: string | null
+  currentCashierName?: string | null
+  openingBalance?: number | null
+  shiftStatus?: string | null
+}
+
+export interface CashDrawerRequest {
+  terminalId: string
+  drawerCode: string
+  drawerName: string
+  status?: string
 }
 
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
@@ -1662,6 +1791,76 @@ export interface PosScanResponse {
   reason: string | null
 }
 
+export interface CartScanResponse extends PosScanResponse {
+  cart: PosSale | null
+}
+
+export interface ProductBarcodeRecord {
+  id: string
+  productId: string
+  variantId: string | null
+  barcode: string
+  barcodeType: string
+  primary: boolean
+  status?: string
+  generated?: boolean
+}
+
+export interface ProductBarcodeHistoryEntry {
+  id: string
+  oldBarcode: string | null
+  newBarcode: string | null
+  operation: string
+  reason: string | null
+  createdAt: string
+}
+
+export interface ProductQrCodeRecord {
+  id: string
+  payloadTemplate: string
+  payloadResolved: string | null
+  format: string
+  pngUrl?: string | null
+}
+
+export interface ProductImageRecord {
+  id: string
+  objectKey: string
+  sortOrder: number
+  primary: boolean
+  mimeType: string | null
+  url?: string | null
+}
+
+export interface ScanHistoryEntry {
+  id: string
+  barcode: string
+  source: string
+  module: string | null
+  success: boolean
+  failureReason: string | null
+  scannedAt: string
+  resolvedProductId: string | null
+}
+
+export interface LabelTemplateRecord {
+  id: string
+  code: string
+  name: string
+  labelType: string
+  templateBody: string
+  paperSize?: string | null
+  dpi?: number | null
+}
+
+export interface BarcodePrintJobRecord {
+  id: string
+  status: string
+  templateId: string | null
+  copies: number
+  createdAt: string
+}
+
 export interface PosCheckoutConflictLine {
   lineId: string
   productId: string
@@ -1675,6 +1874,14 @@ export interface PosCheckoutConflict {
   allocationChanged: boolean
   message: string
   lines: PosCheckoutConflictLine[]
+}
+
+export interface SalesAllocationConflict {
+  status: AllocationStatus | string
+  lineId?: string
+  productId?: string
+  message: string
+  candidates: AllocationCandidate[]
 }
 
 export interface PosLineUpdateRequest {

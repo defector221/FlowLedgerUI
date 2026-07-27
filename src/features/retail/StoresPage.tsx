@@ -21,7 +21,9 @@ import {
 } from '@/components/ui'
 import { retailApi, warehouseApi } from '@/services/api'
 import type { RetailStore } from '@/types/api'
+import { useAuth } from '@/features/auth/auth'
 import { RetailModuleGate } from './RetailModuleGate'
+import { StoreSetupDialog } from './StoreSetupDialog'
 
 const empty = {
   code: '',
@@ -37,10 +39,13 @@ const empty = {
 
 export function StoresPage() {
   const queryClient = useQueryClient()
+  const { canManageRetailStores } = useAuth()
+  const canWrite = canManageRetailStores()
   const stores = useQuery({ queryKey: ['retail', 'stores'], queryFn: () => retailApi.stores.list() })
   const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => warehouseApi.list() })
   const storeTypes = useQuery({ queryKey: ['retail', 'store-types'], queryFn: () => retailApi.storeTypes.list() })
   const [open, setOpen] = useState(false)
+  const [setupStore, setSetupStore] = useState<RetailStore | null>(null)
   const [editing, setEditing] = useState<RetailStore | null>(null)
   const [form, setForm] = useState(empty)
   const [codeTouched, setCodeTouched] = useState(false)
@@ -114,12 +119,14 @@ export function StoresPage() {
         header={
           <PageHeader
             title="Stores"
-            subtitle="Manage retail store locations linked to warehouses."
+            subtitle="Manage retail store locations linked to warehouses. Configure counters and cashiers via Setup."
             actions={
-              <Button onClick={() => showForm()}>
-                <Plus className="size-4" />
-                Add store
-              </Button>
+              canWrite ? (
+                <Button onClick={() => showForm()}>
+                  <Plus className="size-4" />
+                  Add store
+                </Button>
+              ) : null
             }
           />
         }
@@ -150,9 +157,18 @@ export function StoresPage() {
                       <Badge>{row.status}</Badge>
                     </td>
                     <td className="p-3 text-right">
-                      <Button size="sm" variant="outline" onClick={() => showForm(row)}>
-                        Edit
-                      </Button>
+                      {canWrite ? (
+                        <div className="flex justify-end gap-2">
+                          <Button size="sm" variant="outline" onClick={() => setSetupStore(row)}>
+                            Setup
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => showForm(row)}>
+                            Edit
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">View only</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -248,6 +264,8 @@ export function StoresPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <StoreSetupDialog store={setupStore} open={!!setupStore} onOpenChange={(next) => !next && setSetupStore(null)} />
     </RetailModuleGate>
   )
 }

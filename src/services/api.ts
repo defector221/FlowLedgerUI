@@ -216,6 +216,8 @@ export const roleApi = {
 
 export const warehouseApi = {
   list: () => api.get('/warehouses').then((r) => unwrapList<WarehouseResponse>(r)),
+  listFiltered: (params?: { warehouseType?: import('@/types/api').WarehouseType; branchId?: string }) =>
+    api.get('/warehouses', { params }).then((r) => unwrapList<WarehouseResponse>(r)),
   get: (id: string) => api.get(`/warehouses/${id}`).then((r) => unwrapApi<WarehouseResponse>(r)),
   create: (payload: CreateWarehouseRequest) =>
     api.post('/warehouses', payload).then((r) => unwrapApi<WarehouseResponse>(r)),
@@ -324,7 +326,20 @@ export const salesApi = {
     api.post('/sales/orders', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
   cancelOrder: (id: string) =>
     api.post(`/sales/orders/${id}/cancel`).then((r) => unwrapApi<Record<string, unknown>>(r)),
-  convertOrderToChallan: (id: string, body: { warehouseId: string }) =>
+  confirmOrder: (id: string, body?: { warehouseId?: string }) =>
+    api.post(`/sales/orders/${id}/confirm`, body ?? {}).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  confirmOrderLineAllocation: (
+    orderId: string,
+    lineId: string,
+    body: { batchId: string; allocationMode?: string },
+  ) =>
+    api
+      .post(`/sales/orders/${orderId}/lines/${lineId}/allocate/confirm`, body)
+      .then((r) => unwrapApi<Record<string, unknown>>(r)),
+  convertOrderToChallan: (
+    id: string,
+    body: { warehouseId: string; lines?: Array<{ orderLineId: string; quantity: number }> },
+  ) =>
     api.post(`/sales/orders/${id}/convert-to-challan`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
   convertOrderToInvoice: (id: string, body: { warehouseId?: string }) =>
     api.post(`/sales/orders/${id}/convert-to-invoice`, body).then((r) => unwrapApi<Record<string, unknown>>(r)),
@@ -398,6 +413,43 @@ export const branchApi = {
     api.post('/branches', payload).then((r) => unwrapApi<import('@/types/api').Branch>(r)),
   update: (id: string, payload: import('@/types/api').BranchRequest) =>
     api.put(`/branches/${id}`, payload).then((r) => unwrapApi<import('@/types/api').Branch>(r)),
+  deactivate: (id: string) => api.delete(`/branches/${id}`),
+}
+
+export const locationApi = {
+  accessible: () =>
+    api.get('/location/context').then((r) => unwrapApi<import('@/types/api').AccessibleLocationResponse>(r)),
+  switchContext: (payload: import('@/types/api').LocationContextRequest) =>
+    api.post('/auth/context', payload).then((r) => unwrapApi<import('@/types/api').LocationContextResponse>(r)),
+}
+
+export const storeApi = {
+  list: (branchId?: string) =>
+    api.get('/stores', { params: branchId ? { branchId } : undefined }).then((r) => unwrapList<import('@/types/api').AdminStore>(r)),
+  get: (id: string) => api.get(`/stores/${id}`).then((r) => unwrapApi<import('@/types/api').AdminStore>(r)),
+  create: (payload: import('@/types/api').AdminStoreRequest) =>
+    api.post('/stores', payload).then((r) => unwrapApi<import('@/types/api').AdminStore>(r)),
+  update: (id: string, payload: import('@/types/api').AdminStoreRequest) =>
+    api.put(`/stores/${id}`, payload).then((r) => unwrapApi<import('@/types/api').AdminStore>(r)),
+  delete: (id: string) => api.delete(`/stores/${id}`),
+}
+
+export const terminalApi = {
+  list: (storeId?: string) =>
+    api
+      .get('/terminals', { params: storeId ? { storeId } : undefined })
+      .then((r) => unwrapList<import('@/types/api').AdminTerminal>(r)),
+  create: (payload: import('@/types/api').AdminTerminalRequest) =>
+    api.post('/terminals', payload).then((r) => unwrapApi<import('@/types/api').AdminTerminal>(r)),
+}
+
+export const cashDrawerApi = {
+  list: (terminalId?: string) =>
+    api
+      .get('/cash-drawers', { params: terminalId ? { terminalId } : undefined })
+      .then((r) => unwrapList<import('@/types/api').CashDrawer>(r)),
+  create: (payload: import('@/types/api').CashDrawerRequest) =>
+    api.post('/cash-drawers', payload).then((r) => unwrapApi<import('@/types/api').CashDrawer>(r)),
 }
 
 export const approvalApi = {
@@ -1522,4 +1574,95 @@ export const aiApi = {
     api
       .post(`/ai/workflow/approvals/${id}/reject`, remarks?.trim() ? { remarks: remarks.trim() } : {})
       .then((r) => unwrapApi<AiWorkflowApproval>(r)),
+}
+
+export const cartApi = {
+  scan: (payload: {
+    barcode: string
+    quantity: number
+    warehouseId: string
+    cartId?: string
+    module?: string
+    source?: string
+  }) => api.post('/cart/scan', payload).then((r) => unwrapApi<import('@/types/api').CartScanResponse>(r)),
+  confirmScan: (payload: {
+    barcode: string
+    quantity: number
+    warehouseId: string
+    batchId: string
+    cartId?: string
+    module?: string
+    source?: string
+  }) => api.post('/cart/scan/confirm', payload).then((r) => unwrapApi<import('@/types/api').CartScanResponse>(r)),
+}
+
+export const scanApi = {
+  resolve: (payload: { barcode: string; source?: string; module?: string }) =>
+    api.post('/scan/resolve', payload).then((r) =>
+      unwrapApi<{
+        success: boolean
+        barcode: string
+        matchType: string | null
+        product: import('@/types/api').RetailProductLookup | null
+        failureReason: string | null
+      }>(r),
+    ),
+  history: (params?: { page?: number; size?: number }) =>
+    api.get('/scan/history', { params }).then((r) => unwrapPage<import('@/types/api').ScanHistoryEntry>(r)),
+}
+
+export const productBarcodeApi = {
+  list: (productId: string) =>
+    api.get(`/products/${productId}/barcodes`).then((r) => unwrapList<import('@/types/api').ProductBarcodeRecord>(r)),
+  create: (productId: string, payload: { barcode: string; barcodeType?: string; primary?: boolean; variantId?: string }) =>
+    api.post(`/products/${productId}/barcodes`, payload).then((r) => unwrapApi<import('@/types/api').ProductBarcodeRecord>(r)),
+  generate: (productId: string, payload?: { barcodeType?: string; primary?: boolean }) =>
+    api.post(`/products/${productId}/barcode/generate`, payload ?? {}).then((r) => unwrapApi<import('@/types/api').ProductBarcodeRecord>(r)),
+  regenerate: (productId: string, payload?: { reason?: string }) =>
+    api.post(`/products/${productId}/barcode/regenerate`, payload ?? {}).then((r) => unwrapApi<import('@/types/api').ProductBarcodeRecord>(r)),
+  history: (productId: string) =>
+    api.get(`/products/${productId}/barcode-history`).then((r) => unwrapList<import('@/types/api').ProductBarcodeHistoryEntry>(r)),
+  bulkGenerate: (payload: { productIds: string[] }) =>
+    api.post('/products/barcodes/bulk-generate', payload).then((r) => unwrapApi<{ jobId: string }>(r)),
+  supplierCodes: (productId: string) =>
+    api.get(`/products/${productId}/supplier-codes`).then((r) => unwrapList<import('@/types/api').SupplierCatalogItemResponse>(r)),
+  qr: {
+    get: (productId: string) =>
+      api.get(`/products/${productId}/qr`).then((r) => unwrapApi<import('@/types/api').ProductQrCodeRecord>(r)),
+    generate: (productId: string, payload?: { payloadTemplate?: string }) =>
+      api.post(`/products/${productId}/qr`, payload ?? {}).then((r) => unwrapApi<import('@/types/api').ProductQrCodeRecord>(r)),
+  },
+  images: {
+    list: (productId: string) =>
+      api.get(`/products/${productId}/images`).then((r) => unwrapList<import('@/types/api').ProductImageRecord>(r)),
+    upload: (productId: string, file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return api.post(`/products/${productId}/images`, form).then((r) => unwrapApi<import('@/types/api').ProductImageRecord>(r))
+    },
+    reorder: (productId: string, imageIds: string[]) =>
+      api.put(`/products/${productId}/images/reorder`, { imageIds }).then((r) => unwrapList<import('@/types/api').ProductImageRecord>(r)),
+    remove: (productId: string, imageId: string) => api.delete(`/products/${productId}/images/${imageId}`),
+  },
+  importPreview: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post('/products/import/preview', form).then((r) => unwrapApi<{ jobId: string; preview: unknown[] }>(r))
+  },
+  exportBarcodes: (params?: Record<string, string>) =>
+    api.get('/products/barcodes/export', { params, responseType: 'blob' }),
+}
+
+export const labelApi = {
+  templates: {
+    list: () => api.get('/labels/templates').then((r) => unwrapList<import('@/types/api').LabelTemplateRecord>(r)),
+    create: (payload: Record<string, unknown>) =>
+      api.post('/labels/templates', payload).then((r) => unwrapApi<import('@/types/api').LabelTemplateRecord>(r)),
+    update: (id: string, payload: Record<string, unknown>) =>
+      api.put(`/labels/templates/${id}`, payload).then((r) => unwrapApi<import('@/types/api').LabelTemplateRecord>(r)),
+  },
+  render: (payload: { templateId: string; values?: Record<string, string> }) =>
+    api.post('/labels/render', payload, { responseType: 'blob' }).then((r) => r.data as Blob),
+  print: (payload: { templateId: string; productIds: string[]; copies?: number }) =>
+    api.post('/products/barcodes/print', payload).then((r) => unwrapApi<import('@/types/api').BarcodePrintJobRecord>(r)),
 }

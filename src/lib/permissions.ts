@@ -98,6 +98,9 @@ const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'AI_CHAT',
   ],
   RETAIL_REGIONAL_MANAGER: ['retail:read', 'reports:read', 'sales:read', 'AI_CHAT'],
+  BRANCH_MANAGER: ['sales:read', 'purchases:read', 'inventory:read', 'reports:read', 'retail:read'],
+  WAREHOUSE_MANAGER: ['inventory:read', 'inventory:write', 'warehouses:read', 'warehouses:write', 'products:read'],
+  REGIONAL_MANAGER: ['retail:read', 'reports:read', 'sales:read', 'inventory:read', 'AI_CHAT'],
 }
 
 export function hasRole(roles: RoleCode[] | undefined, role: RoleCode): boolean {
@@ -122,6 +125,32 @@ export function canManageUsers(roles: RoleCode[] | undefined): boolean {
 
 export function canManageOrganization(roles: RoleCode[] | undefined): boolean {
   return hasRole(roles, 'ORGANIZATION_ADMIN')
+}
+
+export function canManageBranches(roles: RoleCode[] | undefined): boolean {
+  return hasAnyRole(roles, ['ORGANIZATION_ADMIN', 'BRANCH_MANAGER', 'REGIONAL_MANAGER'])
+}
+
+export function canManageWarehouses(roles: RoleCode[] | undefined): boolean {
+  if (hasRole(roles, 'ORGANIZATION_ADMIN')) return true
+  return hasAnyRole(roles, ['INVENTORY_MANAGER', 'WAREHOUSE_MANAGER'])
+}
+
+/** Matches backend store/branch admin APIs. */
+export function canManageBranchesNav(roles: RoleCode[] | undefined): boolean {
+  return canManageOrganization(roles) || canManageBranches(roles)
+}
+
+/** Matches backend @PreAuthorize('RETAIL_STORE_MANAGE') — stores, counters, cashiers, catalog config. */
+export function canManageRetailStores(roles: RoleCode[] | undefined): boolean {
+  if (hasRole(roles, 'ORGANIZATION_ADMIN')) return true
+  return hasAnyRole(roles, ['RETAIL_STORE_MANAGER', 'RETAIL_ADMIN'])
+}
+
+/** Matches backend @PreAuthorize('RETAIL_SHIFT') — open/close shifts (cashiers included). */
+export function canManageRetailShifts(roles: RoleCode[] | undefined): boolean {
+  if (hasRole(roles, 'ORGANIZATION_ADMIN')) return true
+  return hasAnyRole(roles, ['RETAIL_CASHIER', 'RETAIL_STORE_MANAGER', 'RETAIL_ADMIN'])
 }
 
 export const MODULE_PERMISSIONS = {

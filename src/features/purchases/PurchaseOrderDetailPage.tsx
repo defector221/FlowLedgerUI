@@ -5,7 +5,7 @@ import { CalendarDays, FileText, RefreshCw, Truck, UserRound } from 'lucide-reac
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageChrome'
 import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
-import { organizationApi, productApi, purchaseApi, supplierApi, warehouseApi } from '@/services/api'
+import { organizationApi, productApi, purchaseApi, supplierApi, supplierCatalogApi, warehouseApi } from '@/services/api'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { todayIso } from '@/lib/dates'
 import { resolveDefaultWarehouseId } from '@/lib/warehouse'
@@ -98,6 +98,21 @@ export function PurchaseOrderDetailPage() {
     queryFn: () => supplierApi.get(supplierId),
     enabled: !!supplierId,
   })
+  const { data: supplierCatalog = [] } = useQuery({
+    queryKey: ['supplier-catalog', supplierId],
+    queryFn: () => supplierCatalogApi.listActiveBySupplier(supplierId),
+    enabled: !!supplierId,
+  })
+  const supplierCodeByProductId = useMemo(
+    () =>
+      Object.fromEntries(
+        supplierCatalog.map((row) => [
+          row.productId,
+          row.supplierSku ?? row.supplierBarcode ?? row.supplierProductName ?? '',
+        ]),
+      ) as Record<string, string>,
+    [supplierCatalog],
+  )
 
   const { data: products = [] } = useQuery({
     queryKey: ['products', 'purchase-order-detail'],
@@ -317,6 +332,11 @@ export function PurchaseOrderDetailPage() {
                             <div className="font-medium text-slate-800">{name}</div>
                             {item.hsnSacCode ? (
                               <div className="text-xs text-slate-400">HSN {item.hsnSacCode}</div>
+                            ) : null}
+                            {item.productId && supplierCodeByProductId[item.productId] ? (
+                              <div className="text-xs text-violet-600">
+                                Supplier code: {supplierCodeByProductId[item.productId]}
+                              </div>
                             ) : null}
                           </td>
                           <td className="p-3 text-right tabular-nums">{qty(progress?.orderedQty ?? item.quantity)}</td>

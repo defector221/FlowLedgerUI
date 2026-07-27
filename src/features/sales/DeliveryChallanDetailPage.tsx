@@ -439,6 +439,7 @@ export function DeliveryChallanDetailPage() {
                   <tr className="border-b">
                     <th className="p-3 text-xs text-slate-500">ITEM</th>
                     <th className="p-3 text-xs text-slate-500">QTY</th>
+                    <th className="p-3 text-xs text-slate-500">BATCH</th>
                     <th className="p-3 text-xs text-slate-500">DISPATCHED</th>
                     <th className="p-3 text-xs text-slate-500">REMAINING</th>
                   </tr>
@@ -451,6 +452,18 @@ export function DeliveryChallanDetailPage() {
                         <td className="p-3">{item.productName ?? item.description ?? '—'}</td>
                         <td className="p-3">
                           {item.quantity} {item.unitName ?? ''}
+                        </td>
+                        <td className="p-3 text-xs text-slate-500">
+                          {item.inventoryBatchId ? (
+                            <>
+                              <span className="font-mono">{String(item.inventoryBatchId).slice(0, 8)}…</span>
+                              {item.allocationMode ? (
+                                <div className="text-slate-400">{item.allocationMode.replaceAll('_', ' ')}</div>
+                              ) : null}
+                            </>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className="p-3">{dispatched}</td>
                         <td className="p-3 font-medium">{Math.max(0, Number(item.quantity) - dispatched)}</td>

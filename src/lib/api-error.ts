@@ -83,6 +83,19 @@ export function notifyWorkflowApproval(error: unknown): boolean {
   return true
 }
 
+export function getSalesAllocationConflict(error: unknown): import('@/types/api').SalesAllocationConflict | null {
+  if (!isAxiosError(error) || error.response?.status !== 409) return null
+  const data = error.response.data as Record<string, unknown> | undefined
+  if (!data || !Array.isArray(data.candidates)) return null
+  return {
+    status: typeof data.status === 'string' ? data.status : 'CONFLICT',
+    lineId: typeof data.lineId === 'string' ? data.lineId : undefined,
+    productId: typeof data.productId === 'string' ? data.productId : undefined,
+    message: typeof data.detail === 'string' ? data.detail : 'Inventory allocation conflict',
+    candidates: data.candidates as import('@/types/api').AllocationCandidate[],
+  }
+}
+
 export function getPosCheckoutConflict(error: unknown): import('@/types/api').PosCheckoutConflict | null {
   if (!isAxiosError(error) || error.response?.status !== 409) return null
   const data = error.response.data as Record<string, unknown> | undefined

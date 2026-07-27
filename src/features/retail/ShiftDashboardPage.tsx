@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -17,10 +18,13 @@ import {
   Table,
 } from '@/components/ui'
 import { retailApi } from '@/services/api'
+import { useAuth } from '@/features/auth/auth'
 import { RetailModuleGate } from './RetailModuleGate'
 
 export function ShiftDashboardPage() {
   const queryClient = useQueryClient()
+  const { canManageRetailShifts } = useAuth()
+  const canOpenShift = canManageRetailShifts()
   const [storeId, setStoreId] = useState('')
   const [counterId, setCounterId] = useState('')
   const [cashierId, setCashierId] = useState('')
@@ -174,7 +178,29 @@ export function ShiftDashboardPage() {
                   />
                 </div>
               </div>
-              <Button onClick={() => void openShift()}>Open shift</Button>
+              {storeId && canOpenShift && !counters.data?.length ? (
+                <p className="text-sm text-amber-700">
+                  No counters for this store.{' '}
+                  <Link className="font-medium underline" to="/retail/stores">
+                    Add counters in Stores → Setup
+                  </Link>
+                  .
+                </p>
+              ) : null}
+              {storeId && canOpenShift && counters.data?.length && !cashiers.data?.length ? (
+                <p className="text-sm text-amber-700">
+                  No cashiers for this store.{' '}
+                  <Link className="font-medium underline" to="/retail/stores">
+                    Register cashiers in Stores → Setup
+                  </Link>
+                  .
+                </p>
+              ) : null}
+              {canOpenShift ? (
+                <Button onClick={() => void openShift()}>Open shift</Button>
+              ) : (
+                <p className="text-sm text-slate-500">Your role cannot open shifts. Ask a store manager or admin.</p>
+              )}
             </CardContent>
           </Card>
 

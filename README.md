@@ -193,6 +193,10 @@ Implemented in `src/features/shared/EntityPages.tsx` — config-driven list, cre
 | `/inventory/transfers`     | Inter-warehouse transfers |
 | `/inventory/opening-stock` | Opening stock entry       |
 
+Barcode & product identification: see [FlowLedgerAPI/docs/barcode-module.md](../FlowLedgerAPI/docs/barcode-module.md) and [barcode-scanner.md](../FlowLedgerAPI/docs/barcode-scanner.md). Frontend scanner lives in `src/lib/barcode/`; POS uses `usePosBarcodeScan` + `POST /cart/scan`.
+
+POS batch selection and sales-order allocation UI use the shared `InventorySelectionModal` (`src/features/inventory/`). Backend schema and lifecycle: [FlowLedgerAPI/docs/inventory-allocation-schema.md](../FlowLedgerAPI/docs/inventory-allocation-schema.md).
+
 ### Sales and purchase document flow
 
 ```mermaid

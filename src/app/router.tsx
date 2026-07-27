@@ -8,6 +8,9 @@ import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { EntityDetailPage, EntityFormPage, EntityListPage } from '@/features/shared/EntityPages'
 import { InventoryPage, SimpleInventoryPage } from '@/features/inventory/InventoryPages'
+import { MobileScannerPage } from '@/features/inventory/MobileScannerPage'
+import { ProductImportWizardPage } from '@/features/import/ProductImportWizardPage'
+import { LabelDesignerPage } from '@/features/labels/LabelDesignerPage'
 import {
   CreateChallanPage,
   CreateGrnPage,
@@ -72,6 +75,10 @@ import { TransportShipmentDetailPage } from '@/features/transport/TransportShipm
 import { TransportSearchPage } from '@/features/transport/TransportSearchPage'
 import { TransportReportsPage } from '@/features/transport/TransportReportsPage'
 import { StoresPage } from '@/features/retail/StoresPage'
+import { BranchesPage } from '@/features/admin/BranchesPage'
+import { AdminStoresPage } from '@/features/admin/AdminStoresPage'
+import { AdminWarehousesPage } from '@/features/admin/AdminWarehousesPage'
+import { CashDrawersPage, TerminalsPage } from '@/features/admin/LocationAdminPages'
 import { ShiftDashboardPage } from '@/features/retail/ShiftDashboardPage'
 import { PosPage } from '@/features/retail/PosPage'
 import { PosSalesPage } from '@/features/retail/PosSalesPage'
@@ -124,6 +131,9 @@ export const router = createBrowserRouter([
       { path: 'categories', children: entityRoutes('categories') },
       { path: 'warehouses', children: entityRoutes('warehouses') },
       { path: 'inventory', element: <InventoryPage /> },
+      { path: 'inventory/scanner', element: <MobileScannerPage /> },
+      { path: 'products/import', element: <ProductImportWizardPage /> },
+      { path: 'labels/designer', element: <LabelDesignerPage /> },
       {
         path: 'inventory/ledger',
         element: (
@@ -336,6 +346,18 @@ export const router = createBrowserRouter([
       { path: 'marketing/email-templates/:id', element: <EmailTemplateEditorPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'templates', element: <TemplateDesignerPage /> },
+      {
+        path: 'admin/branches',
+        element: (
+          <RequireRole roles={['ORGANIZATION_ADMIN', 'ACCOUNTANT']}>
+            <BranchesPage />
+          </RequireRole>
+        ),
+      },
+      { path: 'admin/stores', element: <AdminStoresPage /> },
+      { path: 'admin/warehouses', element: <AdminWarehousesPage /> },
+      { path: 'admin/terminals', element: <TerminalsPage /> },
+      { path: 'admin/cash-drawers', element: <CashDrawersPage /> },
       {
         path: 'settings/organization',
         element: (

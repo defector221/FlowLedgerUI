@@ -352,6 +352,7 @@ export function SalesInvoiceDetailPage() {
                 <th className="p-3 text-right text-xs font-semibold text-slate-500">DISC %</th>
                 <th className="p-3 text-right text-xs font-semibold text-slate-500">TAX %</th>
                 <th className="p-3 text-left text-xs font-semibold text-slate-500">WAREHOUSE</th>
+                <th className="p-3 text-left text-xs font-semibold text-slate-500">BATCH</th>
                 <th className="p-3 text-right text-xs font-semibold text-slate-500">AMOUNT</th>
               </tr>
             </thead>
@@ -373,6 +374,22 @@ export function SalesInvoiceDetailPage() {
                       <td className="p-3 text-slate-600">
                         {isService ? '—' : item.warehouseName || data.warehouseName || '—'}
                       </td>
+                      <td className="p-3 text-xs text-slate-500">
+                        {!isService && (item as { inventoryBatchId?: string }).inventoryBatchId ? (
+                          <>
+                            <span className="font-mono">
+                              {String((item as { inventoryBatchId?: string }).inventoryBatchId).slice(0, 8)}…
+                            </span>
+                            {(item as { allocationMode?: string }).allocationMode ? (
+                              <div className="text-slate-400">
+                                {(item as { allocationMode?: string }).allocationMode?.replaceAll('_', ' ')}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td className="p-3 text-right font-medium tabular-nums text-slate-900">
                         {formatMoney(item.lineTotal ?? item.quantity * item.rate)}
                       </td>
@@ -381,7 +398,7 @@ export function SalesInvoiceDetailPage() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={8} className="p-4 text-sm text-slate-500">
+                  <td colSpan={9} className="p-4 text-sm text-slate-500">
                     No line items.
                   </td>
                 </tr>

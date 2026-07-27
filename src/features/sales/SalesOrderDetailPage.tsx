@@ -1,15 +1,18 @@
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Building2, CalendarDays, FileText, MapPin, RefreshCw, Truck, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageChrome'
 import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
+import { InventorySelectionModal } from '@/features/inventory/InventorySelectionModal'
 import { customerApi, organizationApi, salesApi, warehouseApi, aiApi } from '@/services/api'
-import { getApiErrorMessage, notifyWorkflowApproval } from '@/lib/api-error'
+import { getApiErrorMessage, getSalesAllocationConflict, notifyWorkflowApproval } from '@/lib/api-error'
 import { formatPlaceOfSupply } from '@/lib/gst-states'
 import { currency, quantity as formatQty } from '@/lib/utils'
-import { Badge, Button, Card, CardContent, CardHeader, Table } from '@/components/ui'
+import { Badge, Button, Card, CardContent, CardHeader, Select, SelectContent, SelectItem, SelectTrigger, Table } from '@/components/ui'
 import { ApprovalHistoryPanel } from '@/features/ai/ApprovalHistoryPanel'
+import type { AllocationCandidate, SalesAllocationConflict } from '@/types/api'
 
 type SalesLine = {
   id?: string
@@ -21,6 +24,9 @@ type SalesLine = {
   taxRate?: number | string
   lineTotal?: number | string
   hsnSacCode?: string
+  inventoryBatchId?: string
+  allocationMode?: string
+  warehouseId?: string
 }
 
 type SalesOrderDoc = {
@@ -31,6 +37,7 @@ type SalesOrderDoc = {
   customerId: string
   quotationId?: string
   status: string
+  warehouseId?: string
   placeOfSupply?: string
   billingAddress?: string
   shippingAddress?: string
@@ -53,6 +60,12 @@ export function SalesOrderDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  const [warehouseId, setWarehouseId] = useState('')
+  const [batchModal, setBatchModal] = useState<{
+    conflict: SalesAllocationConflict
+    candidates: AllocationCandidate[]
+  } | null>(null)
 
   const { data, isLoading, refetch, error } = useQuery({
     queryKey: ['sales-order', id],
@@ -91,24 +104,80 @@ export function SalesOrderDetailPage() {
     refetchOnWindowFocus: true,
   })
 
-  const linkedChallan = (challans as Array<{ id?: string; salesOrderId?: string; challanNumber?: string }>).find(
+  const linkedChallans = (challans as Array<{ id?: string; salesOrderId?: string; challanNumber?: string }>).filter(
     (c) => String(c.salesOrderId) === id,
   )
 
   const resolveWarehouseId = () => {
+    if (warehouseId) return warehouseId
+    const fromOrder = data?.warehouseId
+    if (fromOrder && warehouses.some((w) => w.id === fromOrder)) return String(fromOrder)
     const fromSettings = settings?.defaultWarehouseId
     if (fromSettings && warehouses.some((w) => w.id === fromSettings)) return String(fromSettings)
     return warehouses[0]?.id ? String(warehouses[0].id) : ''
   }
 
+  const confirmOrder = async () => {
+    const wh = resolveWarehouseId()
+    if (!wh) {
+      toast.error('Select a warehouse before confirming the order')
+      return
+    }
+    setConfirmBusy(true)
+    try {
+      await salesApi.confirmOrder(id, { warehouseId: wh })
+      await queryClient.invalidateQueries({ queryKey: ['sales-order', id] })
+      await queryClient.invalidateQueries({ queryKey: ['orders'] })
+      toast.success('Sales order confirmed and stock reserved')
+    } catch (err) {
+      const conflict = getSalesAllocationConflict(err)
+      if (conflict?.candidates?.length && conflict.lineId) {
+        setBatchModal({ conflict, candidates: conflict.candidates })
+        return
+      }
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setConfirmBusy(false)
+    }
+  }
+
+  const confirmBatchSelection = async (batchId: string) => {
+    if (!batchModal?.conflict.lineId) return
+    setConfirmBusy(true)
+    try {
+      await salesApi.confirmOrderLineAllocation(id, batchModal.conflict.lineId, {
+        batchId,
+        allocationMode: 'BATCH_MANUAL',
+      })
+      setBatchModal(null)
+      await queryClient.invalidateQueries({ queryKey: ['sales-order', id] })
+      await queryClient.invalidateQueries({ queryKey: ['orders'] })
+      toast.success('Batch allocated — retry confirm if other lines still need allocation')
+      const wh = resolveWarehouseId()
+      if (wh && data?.status === 'DRAFT') {
+        await salesApi.confirmOrder(id, { warehouseId: wh })
+        toast.success('Sales order confirmed')
+      }
+    } catch (err) {
+      const conflict = getSalesAllocationConflict(err)
+      if (conflict?.candidates?.length && conflict.lineId) {
+        setBatchModal({ conflict, candidates: conflict.candidates })
+        return
+      }
+      toast.error(getApiErrorMessage(err))
+    } finally {
+      setConfirmBusy(false)
+    }
+  }
+
   const toChallan = async () => {
-    const warehouseId = resolveWarehouseId()
-    if (!warehouseId) {
+    const wh = resolveWarehouseId()
+    if (!wh) {
       toast.error('Add a warehouse before creating a delivery challan')
       return
     }
     try {
-      const challan = await salesApi.convertOrderToChallan(id, { warehouseId })
+      const challan = await salesApi.convertOrderToChallan(id, { warehouseId: wh })
       await queryClient.invalidateQueries({ queryKey: ['sales-order', id] })
       await queryClient.invalidateQueries({ queryKey: ['orders'] })
       await queryClient.invalidateQueries({ queryKey: ['challans'] })
@@ -125,9 +194,9 @@ export function SalesOrderDetailPage() {
   }
 
   const toInvoice = async () => {
-    const warehouseId = resolveWarehouseId()
+    const wh = resolveWarehouseId()
     try {
-      const invoice = await salesApi.convertOrderToInvoice(id, warehouseId ? { warehouseId } : {})
+      const invoice = await salesApi.convertOrderToInvoice(id, wh ? { warehouseId: wh } : {})
       await queryClient.invalidateQueries({ queryKey: ['sales-order', id] })
       await queryClient.invalidateQueries({ queryKey: ['orders'] })
       await queryClient.invalidateQueries({ queryKey: ['invoices'] })
@@ -163,13 +232,15 @@ export function SalesOrderDetailPage() {
 
   const status = String(data.status ?? 'DRAFT')
   const cancelled = status === 'CANCELLED'
+  const isDraft = status === 'DRAFT'
   const items = data.items ?? []
   const latestApproval = approvalHistory[0]
   const latestRejected = latestApproval?.status === 'REJECTED'
   const latestPending = latestApproval?.status === 'PENDING'
   const displayStatus = latestPending ? 'IN APPROVAL' : latestRejected ? 'REJECTED' : status
   const statusVariant = latestPending ? 'warning' : latestRejected || cancelled ? 'danger' : 'default'
-  const convertLocked = cancelled || latestPending
+  const convertLocked = cancelled || latestPending || isDraft
+  const selectedWarehouse = warehouseId || resolveWarehouseId()
 
   return (
     <div className="space-y-6">
@@ -183,23 +254,48 @@ export function SalesOrderDetailPage() {
               <RefreshCw className="size-4" />
               Refresh
             </Button>
-            {linkedChallan?.id ? (
-              <Link to={`/sales/challans/${linkedChallan.id}`}>
-                <Button variant="outline" className="cursor-pointer">
-                  View challan
+            {isDraft && !latestPending && !cancelled ? (
+              <>
+                {warehouses.length > 0 ? (
+                  <Select value={selectedWarehouse} onValueChange={setWarehouseId}>
+                    <SelectTrigger className="h-9 w-44">
+                      <span className="truncate text-sm">{warehouses.find((w) => w.id === selectedWarehouse)?.warehouseName ?? 'Warehouse'}</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {warehouses.map((w) => (
+                        <SelectItem key={w.id} value={w.id}>
+                          {w.warehouseName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+                <Button className="cursor-pointer" onClick={confirmOrder} disabled={confirmBusy}>
+                  Confirm order
                 </Button>
-              </Link>
+              </>
+            ) : null}
+            {linkedChallans.length > 0 ? (
+              linkedChallans.map((c) => (
+                <Link key={c.id} to={`/sales/challans/${c.id}`}>
+                  <Button variant="outline" className="cursor-pointer">
+                    {linkedChallans.length > 1 ? `Challan ${c.challanNumber ?? ''}` : 'View challan'}
+                  </Button>
+                </Link>
+              ))
             ) : (
               <Button
                 className="cursor-pointer"
                 onClick={toChallan}
                 disabled={convertLocked}
                 title={
-                  latestPending
-                    ? 'Awaiting workflow approval'
-                    : latestRejected
-                      ? 'Retrying will resubmit this order for approval'
-                      : undefined
+                  isDraft
+                    ? 'Confirm the order first'
+                    : latestPending
+                      ? 'Awaiting workflow approval'
+                      : latestRejected
+                        ? 'Retrying will resubmit this order for approval'
+                        : undefined
                 }
               >
                 {latestRejected ? 'Retry to challan' : 'To challan'}
@@ -210,13 +306,7 @@ export function SalesOrderDetailPage() {
               className="cursor-pointer"
               onClick={toInvoice}
               disabled={convertLocked}
-              title={
-                latestPending
-                  ? 'Awaiting workflow approval'
-                  : latestRejected
-                    ? 'Retrying will resubmit this order for approval'
-                    : undefined
-              }
+              title={isDraft ? 'Confirm the order first' : undefined}
             >
               {latestRejected ? 'Retry to invoice' : 'To invoice'}
             </Button>
@@ -296,6 +386,15 @@ export function SalesOrderDetailPage() {
                 value: data.expectedDeliveryDate ?? '—',
               },
               {
+                key: 'warehouse',
+                label: 'Warehouse',
+                icon: Building2,
+                iconTone: 'slate',
+                value:
+                  warehouses.find((w) => w.id === (data.warehouseId ?? selectedWarehouse))?.warehouseName ??
+                  (data.warehouseId ? String(data.warehouseId) : '—'),
+              },
+              {
                 key: 'placeOfSupply',
                 label: 'Place of supply',
                 icon: MapPin,
@@ -352,6 +451,7 @@ export function SalesOrderDetailPage() {
                     <th className="p-3 text-right text-xs text-slate-500">RATE</th>
                     <th className="p-3 text-right text-xs text-slate-500">DISC %</th>
                     <th className="p-3 text-right text-xs text-slate-500">TAX %</th>
+                    <th className="p-3 text-left text-xs text-slate-500">BATCH</th>
                     <th className="p-3 text-right text-xs text-slate-500">AMOUNT</th>
                   </tr>
                 </thead>
@@ -367,12 +467,24 @@ export function SalesOrderDetailPage() {
                         <td className="p-3 text-right tabular-nums">{money(item.rate)}</td>
                         <td className="p-3 text-right tabular-nums">{formatQty(item.discountPercent ?? 0)}</td>
                         <td className="p-3 text-right tabular-nums">{formatQty(item.taxRate ?? 0)}</td>
+                        <td className="p-3 text-xs text-slate-500">
+                          {item.inventoryBatchId ? (
+                            <>
+                              <span className="font-mono">{item.inventoryBatchId.slice(0, 8)}…</span>
+                              {item.allocationMode ? (
+                                <div className="text-slate-400">{item.allocationMode.replaceAll('_', ' ')}</div>
+                              ) : null}
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
                         <td className="p-3 text-right tabular-nums font-medium">{money(item.lineTotal)}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={6} className="p-6 text-center text-sm text-slate-500">
+                      <td colSpan={7} className="p-6 text-center text-sm text-slate-500">
                         No line items
                       </td>
                     </tr>
@@ -426,6 +538,16 @@ export function SalesOrderDetailPage() {
           </Card>
         </div>
       </div>
+
+      <InventorySelectionModal
+        open={Boolean(batchModal)}
+        title="Select batch for sales order"
+        description={batchModal?.conflict.message ?? 'Multiple batches are available. Choose which batch to reserve.'}
+        candidates={batchModal?.candidates ?? []}
+        busy={confirmBusy}
+        onSelect={confirmBatchSelection}
+        onCancel={() => setBatchModal(null)}
+      />
     </div>
   )
 }

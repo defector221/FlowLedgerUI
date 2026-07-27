@@ -1,16 +1,16 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Building2, CalendarDays, FileText, RefreshCw, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageChrome'
 import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
-import { productApi, purchaseApi, supplierApi, warehouseApi } from '@/services/api'
+import { productApi, purchaseApi, supplierApi, warehouseApi, labelApi } from '@/services/api'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { todayIso } from '@/lib/dates'
 import { quantity as formatQty } from '@/lib/utils'
 import { PartySelectLabel } from '@/components/party/PartySelectLabel'
-import { Badge, Button, Card, CardContent, CardHeader, Table } from '@/components/ui'
+import { Badge, Button, Card, CardContent, CardHeader, Dialog, DialogContent, DialogTitle, Table } from '@/components/ui'
 
 type GrnLine = {
   id?: string
@@ -42,6 +42,8 @@ export function GoodsReceiptDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [labelPromptOpen, setLabelPromptOpen] = useState(false)
+  const [confirmedProductIds, setConfirmedProductIds] = useState<string[]>([])
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['grn', id],
@@ -86,8 +88,28 @@ export function GoodsReceiptDetailPage() {
       await queryClient.invalidateQueries({ queryKey: ['grn'] })
       await queryClient.invalidateQueries({ queryKey: ['inventory'] })
       toast.success('Goods receipt confirmed')
+      const productIds = items.map((line) => String(line.productId ?? '')).filter(Boolean)
+      setConfirmedProductIds(productIds)
+      setLabelPromptOpen(true)
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Unable to confirm goods receipt'))
+    }
+  }
+
+  const queueLabels = async () => {
+    try {
+      const templates = await labelApi.templates.list()
+      const templateId = templates[0]?.id
+      if (!templateId || !confirmedProductIds.length) {
+        toast.message('No label template configured')
+        return
+      }
+      await labelApi.print({ templateId, productIds: confirmedProductIds, copies: 1 })
+      toast.success('Label print job queued')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Unable to queue labels'))
+    } finally {
+      setLabelPromptOpen(false)
     }
   }
 
@@ -290,6 +312,21 @@ export function GoodsReceiptDetailPage() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={labelPromptOpen} onOpenChange={setLabelPromptOpen}>
+        <DialogContent>
+          <DialogTitle>Generate receiving labels?</DialogTitle>
+          <p className="text-sm text-slate-600">
+            GRN confirmed for {confirmedProductIds.length} product line(s). Queue barcode labels now?
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setLabelPromptOpen(false)}>
+              Skip
+            </Button>
+            <Button onClick={() => void queueLabels()}>Print labels</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

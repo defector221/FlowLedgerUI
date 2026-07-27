@@ -22,6 +22,7 @@ import {
   type AiWorkflowApproval,
 } from '@/services/api'
 import { getApiErrorMessage, notifyWorkflowApproval } from '@/lib/api-error'
+import { addDaysIso, defaultDueDate, todayIso } from '@/lib/dates'
 import { resolveDefaultWarehouseId } from '@/lib/warehouse'
 import { currency, customerLabel, supplierLabel } from '@/lib/utils'
 import { PartySelectLabel } from '@/components/party/PartySelectLabel'
@@ -342,9 +343,12 @@ export function DocumentListPage({
     const warehouseId = requireWarehouse()
     if (!warehouseId) return
     try {
+      const order = await purchaseApi.getOrder(id)
+      const receiptDate =
+        (order?.expectedDeliveryDate ? String(order.expectedDeliveryDate).slice(0, 10) : '') || todayIso()
       const grn = await purchaseApi.createGrnFromOrder(id, {
         warehouseId,
-        receiptDate: new Date().toISOString().slice(0, 10),
+        receiptDate,
       })
       await queryClient.invalidateQueries({ queryKey: ['grn'] })
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
@@ -358,7 +362,7 @@ export function DocumentListPage({
   const createPurchaseInvoiceFromOrder = async (id: string) => {
     try {
       const invoice = await purchaseApi.createInvoiceFromOrder(id, {
-        invoiceDate: new Date().toISOString().slice(0, 10),
+        invoiceDate: todayIso(),
       })
       await queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] })
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
@@ -1140,21 +1144,6 @@ const invoiceSchema = z.object({
   notes: z.string().optional(),
   termsAndConditions: z.string().optional(),
 })
-
-function paymentTermsDays(paymentTerms?: string | null) {
-  if (!paymentTerms?.trim()) return 30
-  const match = paymentTerms.match(/(\d{1,3})/)
-  if (!match) return 30
-  const days = Number(match[1])
-  return Number.isFinite(days) && days >= 0 && days <= 365 ? days : 30
-}
-
-function defaultDueDate(invoiceDate: string, paymentTerms?: string | null) {
-  const base = new Date(`${invoiceDate}T00:00:00`)
-  if (Number.isNaN(base.getTime())) return ''
-  base.setDate(base.getDate() + paymentTermsDays(paymentTerms))
-  return base.toISOString().slice(0, 10)
-}
 
 export function CreateInvoicePage() {
   const { id: editId } = useParams()
@@ -2053,21 +2042,30 @@ const createGrnSchema = z.object({
   purchaseOrderId: z.string().uuid('Select a purchase order'),
   warehouseId: z.string().uuid('Select a warehouse'),
   receiptDate: z.string().min(1),
+  notes: z.string().optional(),
   confirmAfterCreate: z.boolean().optional(),
 })
 
+type EditGrnLine = { productId: string; description: string; quantity: string; rate: number }
+
 export function CreateGrnPage() {
+  const { id: editId } = useParams()
+  const isEdit = Boolean(editId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [receiptDateTouched, setReceiptDateTouched] = useState(false)
   const form = useForm({
     resolver: zodResolver(createGrnSchema),
     defaultValues: {
       purchaseOrderId: '',
       warehouseId: '',
-      receiptDate: new Date().toISOString().slice(0, 10),
+      receiptDate: todayIso(),
+      notes: '',
       confirmAfterCreate: true,
     },
   })
+  const [editItems, setEditItems] = useState<EditGrnLine[]>([])
+  const purchaseOrderId = form.watch('purchaseOrderId')
   const { data: orders = [] } = useQuery({
     queryKey: ['purchase-orders', 'all'],
     queryFn: () => purchaseApi.listOrders({ size: 200 }).then((p) => p.content),
@@ -2081,11 +2079,68 @@ export function CreateGrnPage() {
     queryKey: ['suppliers', 'party-labels'],
     queryFn: () => supplierApi.listAll({ size: 200 }),
   })
+  const { data: products = [] } = useQuery({
+    queryKey: ['products', 'grn-form'],
+    queryFn: () => productApi.listAll({ size: 200 }),
+  })
+  const productNameById = useMemo(
+    () => Object.fromEntries(products.map((p) => [p.id, p.name])) as Record<string, string>,
+    [products],
+  )
+  const { data: existingGrn, isLoading: loadingExisting } = useQuery({
+    queryKey: ['grn', editId],
+    queryFn: () => purchaseApi.getGrn(editId!),
+    enabled: isEdit,
+  })
+  const existingPoId = existingGrn?.purchaseOrderId ? String(existingGrn.purchaseOrderId) : ''
+  const selectedPoId = isEdit ? existingPoId : purchaseOrderId
+  const { data: linkedOrder } = useQuery({
+    queryKey: ['purchase-order', selectedPoId],
+    queryFn: () => purchaseApi.getOrder(selectedPoId),
+    enabled: !!selectedPoId,
+  })
+  const rateByProduct = useMemo(() => {
+    const items = (linkedOrder?.items as Array<Record<string, unknown>> | undefined) ?? []
+    return Object.fromEntries(items.map((it) => [String(it.productId ?? ''), Number(it.rate ?? 0)])) as Record<
+      string,
+      number
+    >
+  }, [linkedOrder])
+
+  useEffect(() => {
+    if (!isEdit || !existingGrn) return
+    setReceiptDateTouched(true)
+    form.reset({
+      purchaseOrderId: existingPoId,
+      warehouseId: String(existingGrn.warehouseId ?? ''),
+      receiptDate: String(existingGrn.receiptDate ?? todayIso()),
+      notes: String(existingGrn.notes ?? ''),
+      confirmAfterCreate: false,
+    })
+    const items = (existingGrn.items as Array<Record<string, unknown>> | undefined) ?? []
+    setEditItems(
+      items.map((item) => ({
+        productId: String(item.productId ?? ''),
+        description: String(item.description ?? ''),
+        quantity: String(item.quantity ?? '0'),
+        rate: 0,
+      })),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existingGrn, existingPoId])
 
   useEffect(() => {
     const defaultId = resolveDefaultWarehouseId(warehouses, orgSettings?.defaultWarehouseId)
-    if (defaultId && !form.getValues('warehouseId')) form.setValue('warehouseId', defaultId)
-  }, [form, orgSettings?.defaultWarehouseId, warehouses])
+    if (defaultId && !isEdit && !form.getValues('warehouseId')) form.setValue('warehouseId', defaultId)
+  }, [form, isEdit, orgSettings?.defaultWarehouseId, warehouses])
+
+  useEffect(() => {
+    if (isEdit || receiptDateTouched) return
+    const expected = linkedOrder?.expectedDeliveryDate
+      ? String(linkedOrder.expectedDeliveryDate).slice(0, 10)
+      : ''
+    form.setValue('receiptDate', expected || todayIso())
+  }, [form, isEdit, linkedOrder?.expectedDeliveryDate, receiptDateTouched])
 
   const openOrders = orders.filter((row) => String(row.status) !== 'CANCELLED')
   const supplierNameById = useMemo(
@@ -2093,11 +2148,38 @@ export function CreateGrnPage() {
     [suppliers],
   )
 
+  const updateEditQuantity = (index: number, quantity: string) => {
+    setEditItems((prev) => prev.map((row, i) => (i === index ? { ...row, quantity } : row)))
+  }
+
   const save = form.handleSubmit(async (values) => {
     try {
+      if (isEdit) {
+        const items = editItems
+          .filter((row) => Number(row.quantity) > 0)
+          .map((row) => ({
+            productId: row.productId,
+            description: row.description,
+            quantity: Number(row.quantity),
+            rate: rateByProduct[row.productId] ?? row.rate ?? 0,
+          }))
+        if (!items.length) throw new Error('Add at least one line with a quantity greater than zero')
+        await purchaseApi.updateGrn(editId!, {
+          warehouseId: values.warehouseId,
+          receiptDate: values.receiptDate,
+          notes: values.notes,
+          items,
+        })
+        await queryClient.invalidateQueries({ queryKey: ['grn'] })
+        await queryClient.invalidateQueries({ queryKey: ['grn', editId] })
+        toast.success('Goods receipt updated')
+        navigate(`/purchases/grn/${editId}`)
+        return
+      }
       const grn = await purchaseApi.createGrnFromOrder(values.purchaseOrderId, {
         warehouseId: values.warehouseId,
         receiptDate: values.receiptDate,
+        notes: values.notes,
       })
       if (values.confirmAfterCreate && grn?.id) {
         await purchaseApi.confirmGrn(String(grn.id))
@@ -2105,43 +2187,78 @@ export function CreateGrnPage() {
       await queryClient.invalidateQueries({ queryKey: ['grn'] })
       await queryClient.invalidateQueries({ queryKey: ['inventory'] })
       toast.success(values.confirmAfterCreate ? 'GRN created and confirmed' : 'GRN created')
-      navigate('/purchases/grn')
+      navigate(grn?.id ? `/purchases/grn/${String(grn.id)}` : '/purchases/grn')
     } catch (error) {
-      toast.error(getApiErrorMessage(error, 'Unable to create goods receipt'))
+      toast.error(getApiErrorMessage(error, isEdit ? 'Unable to update goods receipt' : 'Unable to create goods receipt'))
     }
   })
+
+  if (isEdit && loadingExisting) {
+    return <p className="py-16 text-center text-sm text-slate-500">Loading goods receipt…</p>
+  }
+
+  if (isEdit && existingGrn && String(existingGrn.status ?? 'DRAFT') !== 'DRAFT') {
+    return (
+      <Card className="mx-auto max-w-xl">
+        <CardContent className="space-y-4 py-10 text-center">
+          <p className="text-sm text-slate-600">
+            Goods receipt {String(existingGrn.grnNumber ?? '')} is {String(existingGrn.status)} and can no longer be
+            edited.
+          </p>
+          <div className="flex justify-center gap-2">
+            <Button variant="outline" onClick={() => navigate(`/purchases/grn/${editId}`)}>
+              View goods receipt
+            </Button>
+            <Button onClick={() => navigate('/purchases/grn')}>Back to list</Button>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <div>
-        <h1 className="page-title">Create goods receipt</h1>
-        <p className="mt-1 text-sm text-slate-500">Receive stock against a purchase order.</p>
+        <h1 className="page-title">{isEdit ? 'Edit goods receipt' : 'Create goods receipt'}</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {isEdit
+            ? 'Adjust received quantities for this draft goods receipt.'
+            : 'Receive stock against a purchase order.'}
+        </p>
       </div>
       <Card>
         <CardContent className="space-y-4 p-5">
           <div className="space-y-1.5">
             <Label>Purchase order</Label>
-            <Select
-              value={form.watch('purchaseOrderId')}
-              onValueChange={(value) => form.setValue('purchaseOrderId', value)}
-            >
-              <SelectTrigger>
-                {(() => {
-                  const selected = openOrders.find((o) => String(o.id) === form.watch('purchaseOrderId'))
-                  if (!selected) return 'Select purchase order'
-                  const party = selected.supplierId ? supplierNameById[String(selected.supplierId)] : '—'
-                  return `${String(selected.poNumber ?? selected.id)} · ${party}`
-                })()}
-              </SelectTrigger>
-              <SelectContent>
-                {openOrders.map((order) => (
-                  <SelectItem key={String(order.id)} value={String(order.id)}>
-                    {String(order.poNumber ?? order.id)} ·{' '}
-                    {order.supplierId ? (supplierNameById[String(order.supplierId)] ?? String(order.supplierId)) : '—'}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {isEdit ? (
+              <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                {String(linkedOrder?.poNumber ?? existingPoId ?? '—')}
+              </p>
+            ) : (
+              <Select
+                value={form.watch('purchaseOrderId')}
+                onValueChange={(value) => form.setValue('purchaseOrderId', value)}
+              >
+                <SelectTrigger>
+                  {(() => {
+                    const selected = openOrders.find((o) => String(o.id) === form.watch('purchaseOrderId'))
+                    if (!selected) return 'Select purchase order'
+                    const party = selected.supplierId ? supplierNameById[String(selected.supplierId)] : '—'
+                    return `${String(selected.poNumber ?? selected.id)} · ${party}`
+                  })()}
+                </SelectTrigger>
+                <SelectContent>
+                  {openOrders.map((order) => (
+                    <SelectItem key={String(order.id)} value={String(order.id)}>
+                      {String(order.poNumber ?? order.id)} ·{' '}
+                      {order.supplierId
+                        ? (supplierNameById[String(order.supplierId)] ?? String(order.supplierId))
+                        : '—'}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Warehouse</Label>
@@ -2160,17 +2277,54 @@ export function CreateGrnPage() {
           </div>
           <div className="space-y-1.5">
             <Label>Receipt date</Label>
-            <Input type="date" {...form.register('receiptDate')} />
-          </div>
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={!!form.watch('confirmAfterCreate')}
-              onChange={(e) => form.setValue('confirmAfterCreate', e.target.checked)}
+            <Input
+              type="date"
+              {...form.register('receiptDate', {
+                onChange: () => setReceiptDateTouched(true),
+              })}
             />
-            Confirm GRN immediately (posts inventory)
-          </label>
-          <Button onClick={save}>Create GRN</Button>
+          </div>
+          {isEdit && (
+            <div className="space-y-1.5">
+              <Label>Received items</Label>
+              <div className="divide-y rounded-md border border-slate-200">
+                {editItems.length ? (
+                  editItems.map((row, idx) => (
+                    <div key={`${row.productId}-${idx}`} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <span className="text-sm text-slate-700">
+                        {row.description || productNameById[row.productId] || row.productId}
+                      </span>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="0.0001"
+                        className="h-8 w-28 text-right"
+                        value={row.quantity}
+                        onChange={(e) => updateEditQuantity(idx, e.target.value)}
+                      />
+                    </div>
+                  ))
+                ) : (
+                  <p className="px-3 py-4 text-center text-sm text-slate-500">No lines on this receipt.</p>
+                )}
+              </div>
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label>Notes</Label>
+            <Textarea {...form.register('notes')} />
+          </div>
+          {!isEdit && (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={!!form.watch('confirmAfterCreate')}
+                onChange={(e) => form.setValue('confirmAfterCreate', e.target.checked)}
+              />
+              Confirm GRN immediately (posts inventory)
+            </label>
+          )}
+          <Button onClick={save}>{isEdit ? 'Save changes' : 'Create GRN'}</Button>
         </CardContent>
       </Card>
     </div>
@@ -2181,22 +2335,27 @@ const createPurchaseInvoiceSchema = z.object({
   sourceType: z.enum(['po', 'grn']),
   sourceId: z.string().uuid('Select a source document'),
   invoiceDate: z.string().min(1),
+  dueDate: z.string().min(1),
   supplierInvoiceNumber: z.string().optional(),
 })
 
 export function CreatePurchaseInvoicePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [dueDateTouched, setDueDateTouched] = useState(false)
   const form = useForm({
     resolver: zodResolver(createPurchaseInvoiceSchema),
     defaultValues: {
       sourceType: 'po' as const,
       sourceId: '',
-      invoiceDate: new Date().toISOString().slice(0, 10),
+      invoiceDate: todayIso(),
+      dueDate: defaultDueDate(todayIso()),
       supplierInvoiceNumber: '',
     },
   })
   const sourceType = form.watch('sourceType')
+  const sourceId = form.watch('sourceId')
+  const invoiceDate = form.watch('invoiceDate')
   const { data: orders = [] } = useQuery({
     queryKey: ['purchase-orders', 'all'],
     queryFn: () => purchaseApi.listOrders({ size: 200 }).then((p) => p.content),
@@ -2214,11 +2373,19 @@ export function CreatePurchaseInvoicePage() {
     [suppliers],
   )
   const sources = (sourceType === 'po' ? orders : grns).filter((row) => String(row.status) !== 'CANCELLED')
+  const selectedSource = sources.find((row) => String(row.id) === sourceId)
+  const selectedSupplier = suppliers.find((s) => s.id === String(selectedSource?.supplierId ?? ''))
+
+  useEffect(() => {
+    if (dueDateTouched || !invoiceDate) return
+    form.setValue('dueDate', defaultDueDate(invoiceDate, selectedSupplier?.paymentTerms))
+  }, [dueDateTouched, form, invoiceDate, selectedSupplier?.paymentTerms])
 
   const save = form.handleSubmit(async (values) => {
     try {
       const body = {
         invoiceDate: values.invoiceDate,
+        dueDate: values.dueDate,
         supplierInvoiceNumber: values.supplierInvoiceNumber || undefined,
       }
       const invoice =
@@ -2248,6 +2415,7 @@ export function CreatePurchaseInvoicePage() {
               onValueChange={(value) => {
                 form.setValue('sourceType', value as 'po' | 'grn')
                 form.setValue('sourceId', '')
+                setDueDateTouched(false)
               }}
             >
               <SelectTrigger>{sourceType === 'po' ? 'Purchase order' : 'Goods receipt'}</SelectTrigger>
@@ -2259,7 +2427,13 @@ export function CreatePurchaseInvoicePage() {
           </div>
           <div className="space-y-1.5">
             <Label>{sourceType === 'po' ? 'Purchase order' : 'Goods receipt'}</Label>
-            <Select value={form.watch('sourceId')} onValueChange={(value) => form.setValue('sourceId', value)}>
+            <Select
+              value={form.watch('sourceId')}
+              onValueChange={(value) => {
+                form.setValue('sourceId', value)
+                setDueDateTouched(false)
+              }}
+            >
               <SelectTrigger>
                 {(() => {
                   const selected = sources.find((s) => String(s.id) === form.watch('sourceId'))
@@ -2284,6 +2458,19 @@ export function CreatePurchaseInvoicePage() {
             <Input type="date" {...form.register('invoiceDate')} />
           </div>
           <div className="space-y-1.5">
+            <Label>Due date</Label>
+            <Input
+              type="date"
+              {...form.register('dueDate', {
+                onChange: () => setDueDateTouched(true),
+              })}
+            />
+            <p className="text-xs text-slate-500">
+              Defaults from supplier payment terms
+              {selectedSupplier?.paymentTerms ? ` (${selectedSupplier.paymentTerms})` : ' (Net 30)'}.
+            </p>
+          </div>
+          <div className="space-y-1.5">
             <Label>Supplier invoice number</Label>
             <Input placeholder="Optional" {...form.register('supplierInvoiceNumber')} />
           </div>
@@ -2297,6 +2484,7 @@ export function CreatePurchaseInvoicePage() {
 const purchaseOrderSchema = z.object({
   supplierId: z.string().uuid('Select a supplier'),
   orderDate: z.string().min(1),
+  expectedDeliveryDate: z.string().optional(),
   notes: z.string().optional(),
 })
 
@@ -2305,11 +2493,13 @@ export function CreatePurchaseOrderPage() {
   const isEdit = Boolean(editId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [deliveryDateTouched, setDeliveryDateTouched] = useState(false)
   const form = useForm({
     resolver: zodResolver(purchaseOrderSchema),
-    defaultValues: { supplierId: '', orderDate: new Date().toISOString().slice(0, 10), notes: '' },
+    defaultValues: { supplierId: '', orderDate: todayIso(), expectedDeliveryDate: '', notes: '' },
   })
   const supplierId = form.watch('supplierId')
+  const orderDate = form.watch('orderDate')
   const {
     lines,
     products,
@@ -2329,6 +2519,11 @@ export function CreatePurchaseOrderPage() {
     queryKey: ['suppliers', 'po'],
     queryFn: () => supplierApi.listAll({ size: 100 }),
   })
+  const { data: catalog = [] } = useQuery({
+    queryKey: ['supplier-catalog', 'active', supplierId],
+    queryFn: () => supplierCatalogApi.listActiveBySupplier(supplierId),
+    enabled: !!supplierId,
+  })
   const { data: existing, isLoading: loadingExisting } = useQuery({
     queryKey: ['purchase-order', editId],
     queryFn: () => purchaseApi.getOrder(editId!),
@@ -2337,9 +2532,13 @@ export function CreatePurchaseOrderPage() {
 
   useEffect(() => {
     if (!existing) return
+    setDeliveryDateTouched(true)
     form.reset({
       supplierId: String(existing.supplierId ?? ''),
-      orderDate: String(existing.orderDate ?? new Date().toISOString().slice(0, 10)),
+      orderDate: String(existing.orderDate ?? todayIso()),
+      expectedDeliveryDate: existing.expectedDeliveryDate
+        ? String(existing.expectedDeliveryDate).slice(0, 10)
+        : '',
       notes: String(existing.notes ?? ''),
     })
     const existingLines = (existing.items as Array<Record<string, unknown>> | undefined) ?? []
@@ -2364,8 +2563,23 @@ export function CreatePurchaseOrderPage() {
   useEffect(() => {
     if (isEdit) return
     replaceLines([])
+    setDeliveryDateTouched(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplierId])
+
+  useEffect(() => {
+    if (isEdit || deliveryDateTouched || !orderDate) return
+    const productIds = new Set(lines.map((l) => l.productId).filter(Boolean))
+    const leads = catalog
+      .filter((item) => productIds.has(item.productId) && item.leadTimeDays != null)
+      .map((item) => Number(item.leadTimeDays))
+      .filter((n) => Number.isFinite(n) && n >= 0)
+    if (!leads.length) {
+      form.setValue('expectedDeliveryDate', '')
+      return
+    }
+    form.setValue('expectedDeliveryDate', addDaysIso(orderDate, Math.max(...leads)))
+  }, [catalog, deliveryDateTouched, form, isEdit, lines, orderDate])
 
   const save = form.handleSubmit(async (values) => {
     try {
@@ -2374,6 +2588,7 @@ export function CreatePurchaseOrderPage() {
       const payload = {
         supplierId: values.supplierId,
         orderDate: values.orderDate,
+        expectedDeliveryDate: values.expectedDeliveryDate || undefined,
         notes: values.notes,
         items: items.map(
           ({
@@ -2470,6 +2685,18 @@ export function CreatePurchaseOrderPage() {
               <div className="space-y-1.5">
                 <Label>Order date</Label>
                 <Input type="date" {...form.register('orderDate')} />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Expected delivery</Label>
+                <Input
+                  type="date"
+                  {...form.register('expectedDeliveryDate', {
+                    onChange: () => setDeliveryDateTouched(true),
+                  })}
+                />
+                <p className="text-xs text-slate-500">
+                  Defaults from the longest supplier catalog lead time on selected lines.
+                </p>
               </div>
             </CardContent>
           </Card>

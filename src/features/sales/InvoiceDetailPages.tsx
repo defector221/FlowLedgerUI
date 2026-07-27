@@ -33,6 +33,7 @@ import {
 } from '@/components/ui'
 import { customerApi, paymentApi, productApi, purchaseApi, salesApi, supplierApi, aiApi } from '@/services/api'
 import { getApiErrorMessage, notifyWorkflowApproval } from '@/lib/api-error'
+import { defaultDueDate, todayIso } from '@/lib/dates'
 import { PageHeader } from '@/components/layout/PageChrome'
 import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
 import { formatPlaceOfSupply } from '@/lib/gst-states'
@@ -513,7 +514,12 @@ export function PurchaseInvoiceDetailPage() {
   const outstanding = Number(data?.outstandingAmount ?? 0)
 
   const openEdit = () => {
-    setEditDueDate(data?.dueDate ? String(data.dueDate).slice(0, 10) : '')
+    const invoiceDate = data?.invoiceDate ? String(data.invoiceDate).slice(0, 10) : todayIso()
+    setEditDueDate(
+      data?.dueDate
+        ? String(data.dueDate).slice(0, 10)
+        : defaultDueDate(invoiceDate, supplier?.paymentTerms),
+    )
     setEditSupplierInvoiceNumber(String(data?.supplierInvoiceNumber ?? ''))
     setEditNotes(String(data?.notes ?? ''))
     setEditOpen(true)

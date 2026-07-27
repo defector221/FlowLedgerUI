@@ -291,6 +291,7 @@ export interface SupplierResponse {
   city: string | null
   state: string | null
   stateCode: string | null
+  paymentTerms?: string | null
   openingBalance: number
   archived: boolean
 }
@@ -1376,6 +1377,9 @@ export interface DayBookResponse {
   totalDebit: number
   totalCredit: number
   entryCount: number
+  page?: number
+  size?: number
+  totalPages?: number
 }
 
 export interface CashBookLine {
@@ -1400,6 +1404,10 @@ export interface CashBookResponse {
   totalDebit: number
   totalCredit: number
   closingBalance: number
+  lineCount?: number
+  page?: number
+  size?: number
+  totalPages?: number
 }
 
 export interface CashFlowSection {

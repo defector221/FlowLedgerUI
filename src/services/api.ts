@@ -1284,15 +1284,15 @@ export const accountingApi = {
     api
       .get('/accounting/reports/general-ledger', { params })
       .then((r) => unwrapPageResponse<import('@/types/api').GlLineResponse>(r)),
-  dayBook: (params?: Record<string, string>) =>
+  dayBook: (params?: Record<string, string | number>) =>
     api
       .get('/accounting/reports/day-book', { params })
       .then((r) => unwrapApi<import('@/types/api').DayBookResponse>(r)),
-  cashBook: (params?: Record<string, string>) =>
+  cashBook: (params?: Record<string, string | number>) =>
     api
       .get('/accounting/reports/cash-book', { params })
       .then((r) => unwrapApi<import('@/types/api').CashBookResponse>(r)),
-  bankBook: (params?: Record<string, string>) =>
+  bankBook: (params?: Record<string, string | number>) =>
     api
       .get('/accounting/reports/bank-book', { params })
       .then((r) => unwrapApi<import('@/types/api').CashBookResponse>(r)),

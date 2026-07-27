@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/layout/PageChrome'
 import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
 import { organizationApi, productApi, purchaseApi, supplierApi, warehouseApi } from '@/services/api'
 import { getApiErrorMessage } from '@/lib/api-error'
+import { todayIso } from '@/lib/dates'
 import { resolveDefaultWarehouseId } from '@/lib/warehouse'
 import { currency, quantity as formatQty } from '@/lib/utils'
 import { PartySelectLabel } from '@/components/party/PartySelectLabel'
@@ -129,8 +130,11 @@ export function PurchaseOrderDetailPage() {
   const confirmed = status === 'CONFIRMED'
   const items = data?.items ?? []
   const progressLines = fulfillment?.lines ?? []
-  const hasReceivable = progressLines.some((l) => Number(l.receivableQty ?? 0) > 0)
-  const hasBillable = progressLines.some((l) => Number(l.billableQty ?? 0) > 0)
+  // Prefer fulfillment remaining qty; if fulfillment is missing, still allow GRN/PI when the PO has lines.
+  const hasReceivable =
+    fulfillment == null ? items.length > 0 : progressLines.some((l) => Number(l.receivableQty ?? 0) > 0)
+  const hasBillable =
+    fulfillment == null ? items.length > 0 : progressLines.some((l) => Number(l.billableQty ?? 0) > 0)
 
   const resolveWarehouseId = () =>
     resolveDefaultWarehouseId(warehouses, settings?.defaultWarehouseId) || String(warehouses[0]?.id ?? '')
@@ -166,7 +170,7 @@ export function PurchaseOrderDetailPage() {
     try {
       const grn = await purchaseApi.createGrnFromOrder(id, {
         warehouseId,
-        receiptDate: new Date().toISOString().slice(0, 10),
+        receiptDate: (data?.expectedDeliveryDate ? String(data.expectedDeliveryDate).slice(0, 10) : '') || todayIso(),
       })
       await queryClient.invalidateQueries({ queryKey: ['grn'] })
       await queryClient.invalidateQueries({ queryKey: ['grn', 'by-order', id] })
@@ -181,7 +185,7 @@ export function PurchaseOrderDetailPage() {
   const createInvoice = async () => {
     try {
       const invoice = await purchaseApi.createInvoiceFromOrder(id, {
-        invoiceDate: new Date().toISOString().slice(0, 10),
+        invoiceDate: todayIso(),
       })
       await queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] })
       await queryClient.invalidateQueries({ queryKey: ['purchase-invoices', 'by-order', id] })

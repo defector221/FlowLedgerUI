@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/layout/PageChrome'
 import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
 import { productApi, purchaseApi, supplierApi, warehouseApi } from '@/services/api'
 import { getApiErrorMessage } from '@/lib/api-error'
+import { todayIso } from '@/lib/dates'
 import { quantity as formatQty } from '@/lib/utils'
 import { PartySelectLabel } from '@/components/party/PartySelectLabel'
 import { Badge, Button, Card, CardContent, CardHeader, Table } from '@/components/ui'
@@ -109,7 +110,7 @@ export function GoodsReceiptDetailPage() {
     }
     try {
       const invoice = await purchaseApi.createInvoiceFromGrn(id, {
-        invoiceDate: new Date().toISOString().slice(0, 10),
+        invoiceDate: todayIso(),
       })
       await queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] })
       await queryClient.invalidateQueries({ queryKey: ['purchase-invoices', 'by-grn', id] })

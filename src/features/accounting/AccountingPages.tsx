@@ -87,15 +87,26 @@ function MoneyBookPanel({
   title,
   book,
   loading,
+  busy,
   from,
   to,
+  page,
+  size,
+  onPageChange,
+  onSizeChange,
 }: {
   title: string
   book?: CashBookResponse
   loading: boolean
+  busy?: boolean
   from: string
   to: string
+  page: number
+  size: number
+  onPageChange: (page: number) => void
+  onSizeChange: (size: number) => void
 }) {
+  const totalLines = book?.lineCount ?? book?.lines?.length ?? 0
   return (
     <Card>
       <CardHeader>
@@ -103,7 +114,7 @@ function MoneyBookPanel({
           title={title}
           detail={
             book
-              ? `Opening ${money(book.openingBalance)} · Closing ${money(book.closingBalance)} · ${(book.lines ?? []).length} lines`
+              ? `Opening ${money(book.openingBalance)} · Closing ${money(book.closingBalance)} · ${totalLines} lines`
               : `${from} to ${to}`
           }
         />
@@ -159,6 +170,15 @@ function MoneyBookPanel({
             </tbody>
           </Table>
         )}
+        <PaginationControls
+          page={page}
+          size={size}
+          totalElements={totalLines}
+          totalPages={book?.totalPages ?? 0}
+          busy={busy}
+          onPageChange={onPageChange}
+          onSizeChange={onSizeChange}
+        />
       </CardContent>
     </Card>
   )
@@ -908,6 +928,12 @@ export function AccountingReportsPage() {
   const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10))
   const [glPage, setGlPage] = useState(0)
   const [glSize, setGlSize] = useState(50)
+  const [dayPage, setDayPage] = useState(0)
+  const [daySize, setDaySize] = useState(50)
+  const [cashPage, setCashPage] = useState(0)
+  const [cashSize, setCashSize] = useState(50)
+  const [bankPage, setBankPage] = useState(0)
+  const [bankSize, setBankSize] = useState(50)
   const params = { ...(from ? { from } : {}), ...(to ? { to } : {}) }
 
   const tb = useQuery({
@@ -931,16 +957,19 @@ export function AccountingReportsPage() {
     queryFn: () => accountingApi.generalLedger({ ...params, page: glPage, size: glSize }),
   })
   const dayBook = useQuery({
-    queryKey: ['accounting', 'day-book', from, to],
-    queryFn: () => accountingApi.dayBook(params) as Promise<DayBookResponse>,
+    queryKey: ['accounting', 'day-book', from, to, dayPage, daySize],
+    queryFn: () =>
+      accountingApi.dayBook({ ...params, page: dayPage, size: daySize }) as Promise<DayBookResponse>,
   })
   const cashBook = useQuery({
-    queryKey: ['accounting', 'cash-book', from, to],
-    queryFn: () => accountingApi.cashBook(params) as Promise<CashBookResponse>,
+    queryKey: ['accounting', 'cash-book', from, to, cashPage, cashSize],
+    queryFn: () =>
+      accountingApi.cashBook({ ...params, page: cashPage, size: cashSize }) as Promise<CashBookResponse>,
   })
   const bankBook = useQuery({
-    queryKey: ['accounting', 'bank-book', from, to],
-    queryFn: () => accountingApi.bankBook(params) as Promise<CashBookResponse>,
+    queryKey: ['accounting', 'bank-book', from, to, bankPage, bankSize],
+    queryFn: () =>
+      accountingApi.bankBook({ ...params, page: bankPage, size: bankSize }) as Promise<CashBookResponse>,
   })
   const cashFlow = useQuery({
     queryKey: ['accounting', 'cash-flow', from, to],
@@ -1048,11 +1077,31 @@ export function AccountingReportsPage() {
         <CardContent className="flex flex-wrap items-end gap-3 p-5">
           <div>
             <Label>From</Label>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input
+              type="date"
+              value={from}
+              onChange={(e) => {
+                setFrom(e.target.value)
+                setGlPage(0)
+                setDayPage(0)
+                setCashPage(0)
+                setBankPage(0)
+              }}
+            />
           </div>
           <div>
             <Label>To</Label>
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Input
+              type="date"
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value)
+                setGlPage(0)
+                setDayPage(0)
+                setCashPage(0)
+                setBankPage(0)
+              }}
+            />
           </div>
           <div>
             <Label>As of (balance sheet)</Label>
@@ -1435,16 +1484,56 @@ export function AccountingReportsPage() {
                   </tbody>
                 </Table>
               )}
+              <PaginationControls
+                page={dayPage}
+                size={daySize}
+                totalElements={dayBook.data?.entryCount ?? 0}
+                totalPages={dayBook.data?.totalPages ?? 0}
+                busy={dayBook.isFetching}
+                onPageChange={setDayPage}
+                onSizeChange={(next) => {
+                  setDaySize(next)
+                  setDayPage(0)
+                }}
+              />
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="cash-book">
-          <MoneyBookPanel title="Cash book" book={cashBook.data} loading={cashBook.isLoading} from={from} to={to} />
+          <MoneyBookPanel
+            title="Cash book"
+            book={cashBook.data}
+            loading={cashBook.isLoading}
+            busy={cashBook.isFetching}
+            from={from}
+            to={to}
+            page={cashPage}
+            size={cashSize}
+            onPageChange={setCashPage}
+            onSizeChange={(next) => {
+              setCashSize(next)
+              setCashPage(0)
+            }}
+          />
         </TabsContent>
 
         <TabsContent value="bank-book">
-          <MoneyBookPanel title="Bank book" book={bankBook.data} loading={bankBook.isLoading} from={from} to={to} />
+          <MoneyBookPanel
+            title="Bank book"
+            book={bankBook.data}
+            loading={bankBook.isLoading}
+            busy={bankBook.isFetching}
+            from={from}
+            to={to}
+            page={bankPage}
+            size={bankSize}
+            onPageChange={setBankPage}
+            onSizeChange={(next) => {
+              setBankSize(next)
+              setBankPage(0)
+            }}
+          />
         </TabsContent>
 
         <TabsContent value="cash-flow">

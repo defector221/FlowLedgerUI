@@ -1129,6 +1129,15 @@ export const retailApi = {
     void: (id: string) => api.post(`/retail/pos/sales/${id}/void`).then((r) => unwrapApi<PosSale>(r)),
     checkout: (id: string, payload: PosCheckoutRequest) =>
       api.post(`/retail/pos/sales/${id}/checkout`, payload).then((r) => unwrapApi<PosSale>(r)),
+    scan: (payload: { barcode: string; quantity: number; warehouseId: string; posSaleId?: string }) =>
+      api.post('/retail/pos/scan', payload).then((r) => unwrapApi<import('@/types/api').PosScanResponse>(r)),
+    confirmScan: (payload: {
+      barcode: string
+      quantity: number
+      warehouseId: string
+      batchId: string
+      posSaleId?: string
+    }) => api.post('/retail/pos/scan/confirm', payload).then((r) => unwrapApi<import('@/types/api').PosScanResponse>(r)),
     lookupProduct: (params: { barcode?: string; q?: string }) =>
       api.get('/retail/pos/products', { params }).then((r) => unwrapApi<RetailProductLookup>(r)),
     sync: (payload: RetailSyncRequest) =>

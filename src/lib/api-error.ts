@@ -83,6 +83,17 @@ export function notifyWorkflowApproval(error: unknown): boolean {
   return true
 }
 
+export function getPosCheckoutConflict(error: unknown): import('@/types/api').PosCheckoutConflict | null {
+  if (!isAxiosError(error) || error.response?.status !== 409) return null
+  const data = error.response.data as Record<string, unknown> | undefined
+  if (!data || !Array.isArray(data.lines)) return null
+  return {
+    allocationChanged: Boolean(data.allocationChanged),
+    message: typeof data.detail === 'string' ? data.detail : 'Inventory allocation changed',
+    lines: data.lines as import('@/types/api').PosCheckoutConflictLine[],
+  }
+}
+
 export function getApiFieldErrors(error: unknown): Record<string, string> | null {
   if (!isAxiosError(error)) return null
   const data = error.response?.data as ProblemDetail | undefined

@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CheckCircle2, CreditCard, Pause, Search, Trash2, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { getApiErrorMessage } from '@/lib/api-error'
+import { getApiErrorMessage, getPosCheckoutConflict } from '@/lib/api-error'
 import { Button, Card, CardContent, Input, Label } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { organizationApi, productApi, retailApi, customerApi } from '@/services/api'
-import type { PosSale, RetailPaymentMode } from '@/types/api'
+import type { AllocationCandidate, PosCheckoutConflict, PosSale, PosScanResponse, RetailPaymentMode } from '@/types/api'
+import { InventorySelectionModal } from './InventorySelectionModal'
 import { useAuth } from '@/features/auth/auth'
 import { useCapabilities } from '@/platform'
 import { PosReceiptActions } from './PosReceipt'
@@ -49,6 +50,14 @@ export function PosPage() {
   const [tender, setTender] = useState<RetailPaymentMode>('CASH')
   const [tenderAmount, setTenderAmount] = useState('')
   const [tenderRef, setTenderRef] = useState('')
+  const [batchModal, setBatchModal] = useState<{
+    barcode: string
+    productName: string | null
+    variantId?: string | null
+    rate: number
+    candidates: AllocationCandidate[]
+    checkoutConflict?: PosCheckoutConflict | null
+  } | null>(null)
 
   const capabilities = useCapabilities()
   const settings = useQuery({
@@ -168,6 +177,70 @@ export function PosPage() {
     return draft
   }, [sale, storeId, shiftId, counterId, cashierId])
 
+  const addLineFromScan = useCallback(
+    async (scan: PosScanResponse, draftId: string, barcode: string) => {
+      if (!scan.product || !scan.allocated) throw new Error('Missing allocation data')
+      const next = await retailApi.pos.addLine(draftId, {
+        productId: scan.product.productId,
+        variantId: scan.product.variantId,
+        description: scan.product.name,
+        barcode: scan.product.barcode ?? barcode,
+        quantity: Number(scan.allocated.quantity ?? 1),
+        rate: Number(scan.product.sellingPrice ?? 0),
+        warehouseId: scan.allocated.warehouseId,
+        inventoryBatchId: scan.allocated.batchId,
+        allocationMode: scan.allocated.allocationMode,
+      })
+      setSale(next)
+      setQuery('')
+      searchRef.current?.focus()
+    },
+    [],
+  )
+
+  const runScanAndAdd = useCallback(
+    async (barcode: string, opts?: { variantId?: string | null; rate?: number; name?: string }) => {
+      const warehouseId = selectedStore?.warehouseId
+      if (!warehouseId) {
+        toast.error('Store warehouse is not configured')
+        return
+      }
+      setBusy(true)
+      setLastError(null)
+      try {
+        const draft = await ensureDraft()
+        const scan = await retailApi.pos.scan({ barcode, quantity: 1, warehouseId, posSaleId: draft.id })
+        if (scan.status === 'OUT_OF_STOCK') {
+          const msg = scan.reason ?? 'Out of stock'
+          setLastError(msg)
+          toast.error(msg)
+          return
+        }
+        if (scan.status === 'INVALID_PRODUCT') {
+          throw new Error(scan.reason ?? 'Product not found')
+        }
+        if (scan.status === 'CONFLICT') {
+          setBatchModal({
+            barcode,
+            productName: scan.product?.name ?? opts?.name ?? barcode,
+            variantId: scan.product?.variantId ?? opts?.variantId,
+            rate: Number(scan.product?.sellingPrice ?? opts?.rate ?? 0),
+            candidates: scan.candidates,
+          })
+          return
+        }
+        await addLineFromScan(scan, draft.id, barcode)
+      } catch (error) {
+        const msg = getApiErrorMessage(error, 'Product not found')
+        setLastError(msg)
+        toast.error(msg)
+      } finally {
+        setBusy(false)
+      }
+    },
+    [addLineFromScan, ensureDraft, selectedStore?.warehouseId],
+  )
+
   const addProduct = useCallback(
     async (opts: {
       productId: string
@@ -182,6 +255,10 @@ export function PosPage() {
         toast.error(msg)
         return
       }
+      if (opts.barcode) {
+        await runScanAndAdd(opts.barcode, { variantId: opts.variantId, rate: opts.rate, name: opts.name })
+        return
+      }
       setBusy(true)
       setLastError(null)
       try {
@@ -193,6 +270,7 @@ export function PosPage() {
           barcode: opts.barcode ?? undefined,
           quantity: 1,
           rate: opts.rate,
+          warehouseId: selectedStore?.warehouseId ?? undefined,
         })
         setSale(next)
         setQuery('')
@@ -205,7 +283,7 @@ export function PosPage() {
         setBusy(false)
       }
     },
-    [ensureDraft, storeId],
+    [ensureDraft, runScanAndAdd, selectedStore?.warehouseId, storeId],
   )
 
   const lookupAndAdd = useCallback(
@@ -241,21 +319,9 @@ export function PosPage() {
       setBusy(true)
       setLastError(null)
       try {
-        const product = await retailApi.pos.lookupProduct(/^\d{4,}$/.test(code) ? { barcode: code } : { q: code })
-        const draft = await ensureDraft()
-        const next = await retailApi.pos.addLine(draft.id, {
-          productId: product.productId,
-          variantId: product.variantId,
-          description: product.name,
-          barcode: product.barcode ?? undefined,
-          quantity: 1,
-          rate: Number(product.sellingPrice ?? 0),
-        })
-        setSale(next)
-        setQuery('')
-        searchRef.current?.focus()
+        await runScanAndAdd(code)
       } catch (error) {
-        // Fallback: local catalog filter if lookup endpoint is stale
+        // Fallback: local catalog filter if scan endpoint is stale
         const fallback = (catalog.data ?? []).find(
           (p) =>
             p.barcode === code ||
@@ -279,7 +345,7 @@ export function PosPage() {
         setBusy(false)
       }
     },
-    [addProduct, catalog.data, ensureDraft, productSearch.data, storeId],
+    [addProduct, catalog.data, productSearch.data, runScanAndAdd, storeId],
   )
 
   const removeLine = async (lineId: string) => {
@@ -478,7 +544,7 @@ export function PosPage() {
     setPayOpen(true)
   }, [sale])
 
-  const checkout = async () => {
+  const checkout = async (confirmedAllocations?: Array<{ lineId: string; inventoryBatchId: string; allocationMode: string }>) => {
     if (!sale) return
     const amount = Number(tenderAmount)
     if (!amount || amount <= 0) return toast.error('Enter tender amount')
@@ -488,15 +554,70 @@ export function PosPage() {
       const completed = await retailApi.pos.checkout(sale.id, {
         customerId: sale.customerId,
         payments: [{ paymentMode: tender, amount, reference: tenderRef || undefined }],
+        confirmedAllocations,
       })
       setSale(null)
       setPayOpen(false)
+      setBatchModal(null)
       setLastCompleted(completed)
       setLastCompletedCustomer(customerLabel)
       setCustomerQuery('')
       toast.success(`Sale completed${completed.billNumber ? ` · ${completed.billNumber}` : ''}`)
       await queryClient.invalidateQueries({ queryKey: ['retail'] })
       searchRef.current?.focus()
+    } catch (error) {
+      const conflict = getPosCheckoutConflict(error)
+      if (conflict?.lines.length) {
+        setBatchModal({
+          barcode: '',
+          productName: null,
+          rate: 0,
+          candidates: conflict.lines[0].candidates,
+          checkoutConflict: conflict,
+        })
+        toast.message('Inventory changed', { description: conflict.message })
+        return
+      }
+      toast.error(getApiErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmBatchSelection = async (batchId: string) => {
+    if (!batchModal) return
+    const warehouseId = selectedStore?.warehouseId
+    if (!warehouseId) {
+      toast.error('Store warehouse is not configured')
+      return
+    }
+    setBusy(true)
+    try {
+      if (batchModal.checkoutConflict && sale) {
+        const line = batchModal.checkoutConflict.lines[0]
+        await checkout([
+          {
+            lineId: line.lineId,
+            inventoryBatchId: batchId,
+            allocationMode: 'BATCH_MANUAL',
+          },
+        ])
+        return
+      }
+      const draft = await ensureDraft()
+      const scan = await retailApi.pos.confirmScan({
+        barcode: batchModal.barcode,
+        quantity: 1,
+        warehouseId,
+        batchId,
+        posSaleId: draft.id,
+      })
+      if (scan.status !== 'AUTO_ALLOCATED') {
+        toast.error(scan.reason ?? 'Unable to allocate selected batch')
+        return
+      }
+      await addLineFromScan(scan, draft.id, batchModal.barcode)
+      setBatchModal(null)
     } catch (error) {
       toast.error(getApiErrorMessage(error))
     } finally {
@@ -1432,6 +1553,21 @@ export function PosPage() {
           </Card>
         </div>
       ) : null}
+
+      <InventorySelectionModal
+        open={!!batchModal}
+        title={batchModal?.checkoutConflict ? 'Inventory changed at checkout' : undefined}
+        description={
+          batchModal?.checkoutConflict
+            ? 'Stock or batch selection changed — confirm a batch or cancel and remove the item.'
+            : undefined
+        }
+        productName={batchModal?.productName}
+        candidates={batchModal?.candidates ?? []}
+        busy={busy}
+        onSelect={(batchId) => void confirmBatchSelection(batchId)}
+        onCancel={() => setBatchModal(null)}
+      />
     </div>
   )
 }

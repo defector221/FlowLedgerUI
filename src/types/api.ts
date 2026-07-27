@@ -121,6 +121,7 @@ export interface OrganizationSettingsResponse {
   id: string
   organizationId: string
   inventoryDeductionEvent: string
+  allocationStrategy?: string
   taxInclusiveDefault: boolean
   roundOffEnabled: boolean
   defaultWarehouseId: string | null
@@ -136,6 +137,7 @@ export interface OrganizationSettingsResponse {
 
 export interface UpdateOrganizationSettingsRequest {
   inventoryDeductionEvent?: string
+  allocationStrategy?: string
   taxInclusiveDefault?: boolean
   roundOffEnabled?: boolean
   defaultWarehouseId?: string
@@ -1555,6 +1557,9 @@ export interface PosSaleLine {
   taxRate: number | null
   lineTotal: number
   lineOrder: number
+  warehouseId?: string | null
+  inventoryBatchId?: string | null
+  allocationMode?: string | null
 }
 
 export interface PosSalePayment {
@@ -1612,12 +1617,64 @@ export interface PosLineRequest {
   rate: number
   discountPercent?: number
   taxRate?: number
+  warehouseId?: string | null
+  inventoryBatchId?: string | null
+  allocationMode?: string | null
 }
 
 export interface PosCheckoutRequest {
   customerId?: string | null
   receiptType?: string
   payments: Array<{ paymentMode: RetailPaymentMode; amount: number; reference?: string }>
+  confirmedAllocations?: Array<{ lineId: string; inventoryBatchId: string; allocationMode: string }>
+}
+
+export type AllocationStatus = 'AUTO_ALLOCATED' | 'CONFLICT' | 'OUT_OF_STOCK' | 'INVALID_PRODUCT'
+
+export interface AllocationCandidate {
+  batchId: string
+  warehouseId: string
+  warehouseName: string | null
+  batchNumber: string | null
+  availableQty: number
+  expiryDate: string | null
+  receivedDate: string | null
+  lotNumber: string | null
+  qualityStatus: string | null
+  reservedQty: number
+}
+
+export interface PosScanResponse {
+  status: AllocationStatus
+  product: RetailProductLookup | null
+  allocated: {
+    batchId: string | null
+    warehouseId: string
+    warehouseName: string | null
+    batchNumber: string | null
+    quantity: number
+    expiryDate: string | null
+    receivedDate: string | null
+    lotNumber: string | null
+    allocationMode: string
+  } | null
+  candidates: AllocationCandidate[]
+  reason: string | null
+}
+
+export interface PosCheckoutConflictLine {
+  lineId: string
+  productId: string
+  status: AllocationStatus
+  allocationChanged: boolean
+  message: string
+  candidates: AllocationCandidate[]
+}
+
+export interface PosCheckoutConflict {
+  allocationChanged: boolean
+  message: string
+  lines: PosCheckoutConflictLine[]
 }
 
 export interface PosLineUpdateRequest {

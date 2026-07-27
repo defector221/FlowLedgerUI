@@ -57,6 +57,7 @@ type OrgFormValues = z.infer<typeof orgSchema>
 
 type OpsState = {
   inventoryDeductionEvent: string
+  allocationStrategy: string
   taxInclusiveDefault: boolean
   roundOffEnabled: boolean
   defaultWarehouseId: string
@@ -150,6 +151,7 @@ export function OrganizationSettingsPage() {
 
   const [ops, setOps] = useState<OpsState>({
     inventoryDeductionEvent: 'INVOICE_CONFIRM',
+    allocationStrategy: 'FIFO',
     taxInclusiveDefault: false,
     roundOffEnabled: true,
     defaultWarehouseId: '',
@@ -167,6 +169,7 @@ export function OrganizationSettingsPage() {
     if (!settings) return
     const next: OpsState = {
       inventoryDeductionEvent: settings.inventoryDeductionEvent ?? 'INVOICE_CONFIRM',
+      allocationStrategy: settings.allocationStrategy ?? 'FIFO',
       taxInclusiveDefault: !!settings.taxInclusiveDefault,
       roundOffEnabled: settings.roundOffEnabled !== false,
       defaultWarehouseId: settings.defaultWarehouseId ?? '',
@@ -238,6 +241,7 @@ export function OrganizationSettingsPage() {
     try {
       await organizationApi.updateSettings({
         inventoryDeductionEvent: ops.inventoryDeductionEvent,
+        allocationStrategy: ops.allocationStrategy,
         taxInclusiveDefault: ops.taxInclusiveDefault,
         roundOffEnabled: ops.roundOffEnabled,
         defaultWarehouseId: ops.defaultWarehouseId || undefined,
@@ -509,6 +513,21 @@ export function OrganizationSettingsPage() {
                   <SelectTrigger className={inputClass}>{ops.inventoryDeductionEvent}</SelectTrigger>
                   <SelectContent>
                     {['INVOICE_CONFIRM', 'DELIVERY_CHALLAN', 'SALES_ORDER'].map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {value}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SettingsField>
+              <SettingsField label="Batch Allocation Strategy" hint="Used by POS for batch-tracked products (FIFO, FEFO, etc.).">
+                <Select
+                  value={ops.allocationStrategy}
+                  onValueChange={(value) => patchOps('allocationStrategy', value)}
+                >
+                  <SelectTrigger className={inputClass}>{ops.allocationStrategy}</SelectTrigger>
+                  <SelectContent>
+                    {['FIFO', 'FEFO', 'LIFO', 'HIGHEST_QUANTITY', 'PREFERRED_WAREHOUSE'].map((value) => (
                       <SelectItem key={value} value={value}>
                         {value}
                       </SelectItem>

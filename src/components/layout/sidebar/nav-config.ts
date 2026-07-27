@@ -127,6 +127,13 @@ export const NAV_ENTRIES: NavEntry[] = [
           icon: RotateCcw,
           module: 'purchases',
         },
+        {
+          id: 'purchases-debit-notes',
+          to: '/purchases/debit-notes',
+          label: 'Debit Notes',
+          icon: FileText,
+          module: 'purchases',
+        },
         { id: 'purchases-suppliers', to: '/suppliers', label: 'Suppliers', icon: Building2, module: 'suppliers' },
       ],
     },

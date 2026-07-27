@@ -42,9 +42,10 @@ const PUBLIC_AUTH_PATHS = [
   '/auth/reset-password',
   '/auth/invitation',
   '/auth/accept-invitation',
+  '/public/',
 ]
 
-const PUBLIC_APP_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/accept-invite']
+const PUBLIC_APP_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/accept-invite', '/p']
 
 function isPublicAuthUrl(url?: string) {
   if (!url) return false

@@ -198,6 +198,26 @@ export function SalesInvoiceDetailPage() {
                 </Button>
               </>
             )}
+            {!isDraft && !isCancelled && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => navigate(`/sales/returns/new?invoiceId=${id}`)}
+                >
+                  Create return
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    navigate(
+                      `/sales/credit-notes/new?invoiceId=${id}&customerId=${data.customerId}&amount=${outstanding > 0 ? outstanding : data.grandTotal}`,
+                    )
+                  }
+                >
+                  Credit note
+                </Button>
+              </>
+            )}
             <Button variant="outline" onClick={downloadPdf}>
               <Download className="size-4" />
               PDF
@@ -497,6 +517,7 @@ export function SalesInvoiceDetailPage() {
 
 export function PurchaseInvoiceDetailPage() {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [editOpen, setEditOpen] = useState(false)
   const [editDueDate, setEditDueDate] = useState('')
@@ -612,6 +633,36 @@ export function PurchaseInvoiceDetailPage() {
                   Edit
                 </Button>
                 <Button onClick={confirmInvoice}>Confirm</Button>
+              </>
+            )}
+            {!isDraft && !isCancelled && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    navigate(
+                      `/payments/suppliers/new?supplierId=${data.supplierId}&invoiceId=${id}&amount=${Number(data.outstandingAmount ?? data.grandTotal ?? 0)}`,
+                    )
+                  }
+                >
+                  Record payment
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => navigate(`/purchases/returns/new?invoiceId=${id}`)}
+                >
+                  Create return
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    navigate(
+                      `/purchases/debit-notes/new?invoiceId=${id}&supplierId=${data.supplierId}&amount=${data.grandTotal ?? 0}`,
+                    )
+                  }
+                >
+                  Debit note
+                </Button>
               </>
             )}
             {canCancel && (

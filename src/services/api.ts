@@ -369,6 +369,7 @@ export const salesApi = {
 
   listReturns: (params?: { page?: number; size?: number }) =>
     api.get('/sales/returns', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
+  getReturn: (id: string) => api.get(`/sales/returns/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   createReturn: (payload: Record<string, unknown>) =>
     api.post('/sales/returns', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
   confirmReturn: (id: string) =>
@@ -376,6 +377,8 @@ export const salesApi = {
 
   listCreditNotes: (params?: { page?: number; size?: number }) =>
     api.get('/sales/credit-notes', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
+  getCreditNote: (id: string) =>
+    api.get(`/sales/credit-notes/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   createCreditNote: (payload: Record<string, unknown>) =>
     api.post('/sales/credit-notes', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
 }
@@ -568,10 +571,26 @@ export const purchaseApi = {
 
   listReturns: (params?: { page?: number; size?: number }) =>
     api.get('/purchases/returns', { params }).then((r) => unwrapPageResponse<Record<string, unknown>>(r)),
+  getReturn: (id: string) => api.get(`/purchases/returns/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
   createReturn: (payload: Record<string, unknown>) =>
     api.post('/purchases/returns', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
   confirmReturn: (id: string) =>
     api.post(`/purchases/returns/${id}/confirm`).then((r) => unwrapApi<Record<string, unknown>>(r)),
+
+  listDebitNotes: async (params?: { page?: number; size?: number }) => {
+    const rows = await api.get('/purchases/debit-notes').then((r) => unwrapList<Record<string, unknown>>(r))
+    return {
+      content: rows,
+      page: params?.page ?? 0,
+      size: params?.size ?? rows.length,
+      totalElements: rows.length,
+      totalPages: 1,
+    }
+  },
+  getDebitNote: (id: string) =>
+    api.get(`/purchases/debit-notes/${id}`).then((r) => unwrapApi<Record<string, unknown>>(r)),
+  createDebitNote: (payload: Record<string, unknown>) =>
+    api.post('/purchases/debit-notes', payload).then((r) => unwrapApi<Record<string, unknown>>(r)),
 }
 
 export const paymentApi = {
@@ -1651,6 +1670,11 @@ export const productBarcodeApi = {
   },
   exportBarcodes: (params?: Record<string, string>) =>
     api.get('/products/barcodes/export', { params, responseType: 'blob' }),
+}
+
+export const publicProductApi = {
+  get: (productId: string) =>
+    api.get(`/public/products/${productId}`).then((r) => unwrapApi<import('@/types/api').PublicProductCard>(r)),
 }
 
 export const labelApi = {

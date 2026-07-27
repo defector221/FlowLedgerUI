@@ -6,6 +6,7 @@ import { AcceptInvitePage } from '@/features/auth/AcceptInvitePage'
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from '@/features/auth/AuthPages'
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { PublicProductPage } from '@/features/products/PublicProductPage'
 import { EntityDetailPage, EntityFormPage, EntityListPage } from '@/features/shared/EntityPages'
 import { InventoryPage, SimpleInventoryPage } from '@/features/inventory/InventoryPages'
 import { MobileScannerPage } from '@/features/inventory/MobileScannerPage'
@@ -22,6 +23,16 @@ import {
   DocumentListPage,
   PaymentCreatePage,
 } from '@/features/sales/SalesPages'
+import {
+  CreateCreditNotePage,
+  CreateDebitNotePage,
+  CreatePurchaseReturnPage,
+  CreateSalesReturnPage,
+  CreditNoteDetailPage,
+  DebitNoteDetailPage,
+  PurchaseReturnDetailPage,
+  SalesReturnDetailPage,
+} from '@/features/sales/ReturnNotePages'
 import { PurchaseInvoiceDetailPage, SalesInvoiceDetailPage } from '@/features/sales/InvoiceDetailPages'
 import { GoodsReceiptDetailPage } from '@/features/purchases/GoodsReceiptDetailPage'
 import { PurchaseOrderDetailPage } from '@/features/purchases/PurchaseOrderDetailPage'
@@ -113,6 +124,7 @@ export const router = createBrowserRouter([
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
   { path: '/accept-invite', element: <AcceptInvitePage /> },
+  { path: '/p/:productId', element: <PublicProductPage /> },
   {
     path: '/onboarding',
     element: (
@@ -225,12 +237,30 @@ export const router = createBrowserRouter([
       { path: 'sales/invoices/:id', element: <SalesInvoiceDetailPage /> },
       {
         path: 'sales/returns',
-        element: <DocumentListPage title="Sales Returns" endpoint="returns" />,
+        element: (
+          <DocumentListPage
+            title="Sales Returns"
+            endpoint="returns"
+            createPath="/sales/returns/new"
+            createLabel="Create return"
+          />
+        ),
       },
+      { path: 'sales/returns/new', element: <CreateSalesReturnPage /> },
+      { path: 'sales/returns/:id', element: <SalesReturnDetailPage /> },
       {
         path: 'sales/credit-notes',
-        element: <DocumentListPage title="Credit Notes" endpoint="credit-notes" />,
+        element: (
+          <DocumentListPage
+            title="Credit Notes"
+            endpoint="credit-notes"
+            createPath="/sales/credit-notes/new"
+            createLabel="Issue credit note"
+          />
+        ),
       },
+      { path: 'sales/credit-notes/new', element: <CreateCreditNotePage /> },
+      { path: 'sales/credit-notes/:id', element: <CreditNoteDetailPage /> },
       {
         path: 'purchases/orders',
         element: (
@@ -274,8 +304,30 @@ export const router = createBrowserRouter([
       { path: 'purchases/invoices/:id', element: <PurchaseInvoiceDetailPage /> },
       {
         path: 'purchases/returns',
-        element: <DocumentListPage title="Purchase Returns" endpoint="purchase-returns" />,
+        element: (
+          <DocumentListPage
+            title="Purchase Returns"
+            endpoint="purchase-returns"
+            createPath="/purchases/returns/new"
+            createLabel="Create return"
+          />
+        ),
       },
+      { path: 'purchases/returns/new', element: <CreatePurchaseReturnPage /> },
+      { path: 'purchases/returns/:id', element: <PurchaseReturnDetailPage /> },
+      {
+        path: 'purchases/debit-notes',
+        element: (
+          <DocumentListPage
+            title="Debit Notes"
+            endpoint="debit-notes"
+            createPath="/purchases/debit-notes/new"
+            createLabel="Issue debit note"
+          />
+        ),
+      },
+      { path: 'purchases/debit-notes/new', element: <CreateDebitNotePage /> },
+      { path: 'purchases/debit-notes/:id', element: <DebitNoteDetailPage /> },
       {
         path: 'payments/received',
         element: (

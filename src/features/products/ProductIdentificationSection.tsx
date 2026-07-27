@@ -1,9 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { History, ImageIcon, QrCode, ScanBarcode } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge, Button, Card, CardContent, Input, Table, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui'
+import { ImageGallery } from '@/components/media'
+import { Badge, Card, CardContent, Table, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { productBarcodeApi } from '@/services/api'
+import { ProductBarcodePanel } from './ProductBarcodePanel'
+import { ProductQrPanel } from './ProductQrPanel'
 
 export function ProductIdentificationSection({ productId, canWrite }: { productId: string; canWrite: boolean }) {
   const queryClient = useQueryClient()
@@ -58,13 +62,30 @@ export function ProductIdentificationSection({ productId, canWrite }: { productI
     onError: (e) => toast.error(getApiErrorMessage(e)),
   })
 
+  const [removingId, setRemovingId] = useState<string | null>(null)
+
   const uploadImage = useMutation({
-    mutationFn: (file: File) => productBarcodeApi.images.upload(productId, file),
+    mutationFn: async (files: File[]) => {
+      for (const file of files) {
+        await productBarcodeApi.images.upload(productId, file)
+      }
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['products', productId, 'images'] })
       toast.success('Image uploaded')
     },
     onError: (e) => toast.error(getApiErrorMessage(e)),
+  })
+
+  const removeImage = useMutation({
+    mutationFn: (imageId: string) => productBarcodeApi.images.remove(productId, imageId),
+    onMutate: (imageId) => setRemovingId(imageId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['products', productId, 'images'] })
+      toast.success('Image removed')
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e)),
+    onSettled: () => setRemovingId(null),
   })
 
   return (
@@ -89,39 +110,16 @@ export function ProductIdentificationSection({ productId, canWrite }: { productI
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="barcodes" className="space-y-4 p-4">
-            {canWrite ? (
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => generate.mutate()} disabled={generate.isPending}>
-                  Generate primary
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => regenerate.mutate()} disabled={regenerate.isPending}>
-                  Regenerate
-                </Button>
-              </div>
-            ) : null}
-            <Table>
-              <thead>
-                <tr className="text-left text-xs uppercase text-slate-500">
-                  <th className="pb-2">Barcode</th>
-                  <th className="pb-2">Type</th>
-                  <th className="pb-2">Primary</th>
-                  <th className="pb-2">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(barcodes.data ?? []).map((row) => (
-                  <tr key={row.id} className="border-t border-slate-100 text-sm">
-                    <td className="py-2 font-mono">{row.barcode}</td>
-                    <td className="py-2">{row.barcodeType}</td>
-                    <td className="py-2">{row.primary ? 'Yes' : 'No'}</td>
-                    <td className="py-2">
-                      <Badge variant={row.status === 'INACTIVE' ? 'neutral' : 'default'}>{row.status ?? 'ACTIVE'}</Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+          <TabsContent value="barcodes" className="p-0">
+            <ProductBarcodePanel
+              barcodes={barcodes.data ?? []}
+              loading={barcodes.isLoading}
+              canWrite={canWrite}
+              generating={generate.isPending}
+              regenerating={regenerate.isPending}
+              onGenerate={() => generate.mutate()}
+              onRegenerate={() => regenerate.mutate()}
+            />
           </TabsContent>
 
           <TabsContent value="supplier" className="p-4">
@@ -165,52 +163,31 @@ export function ProductIdentificationSection({ productId, canWrite }: { productI
             </div>
           </TabsContent>
 
-          <TabsContent value="qr" className="space-y-4 p-4">
-            {canWrite ? (
-              <Button size="sm" onClick={() => generateQr.mutate()} disabled={generateQr.isPending}>
-                Generate QR
-              </Button>
-            ) : null}
-            {qr.data ? (
-              <div className="space-y-2 text-sm">
-                <p>
-                  <span className="text-slate-500">Template:</span> {qr.data.payloadTemplate}
-                </p>
-                <p className="break-all font-mono text-xs">{qr.data.payloadResolved ?? '—'}</p>
-                {qr.data.pngUrl ? (
-                  <img src={qr.data.pngUrl} alt="Product QR" className="h-40 w-40 rounded border border-slate-200" />
-                ) : null}
-              </div>
-            ) : (
-              <p className="text-sm text-slate-500">No QR code generated yet.</p>
-            )}
+          <TabsContent value="qr" className="p-0">
+            <ProductQrPanel
+              qr={qr.data}
+              loading={qr.isLoading}
+              canWrite={canWrite}
+              generating={generateQr.isPending}
+              onGenerate={() => generateQr.mutate()}
+            />
           </TabsContent>
 
-          <TabsContent value="images" className="space-y-4 p-4">
-            {canWrite ? (
-              <Input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) uploadImage.mutate(file)
-                  e.target.value = ''
-                }}
-              />
-            ) : null}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {(images.data ?? []).map((img) => (
-                <div key={img.id} className="overflow-hidden rounded-lg border border-slate-200">
-                  {img.url ? (
-                    <img src={img.url} alt="" className="aspect-square w-full object-cover" />
-                  ) : (
-                    <div className="flex aspect-square items-center justify-center bg-slate-100 text-xs text-slate-500">
-                      {img.objectKey}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+          <TabsContent value="images" className="p-4">
+            <ImageGallery
+              images={(images.data ?? []).map((img) => ({
+                id: img.id,
+                url: img.url,
+                alt: img.objectKey,
+                primary: img.primary,
+                mimeType: img.mimeType,
+              }))}
+              canWrite={canWrite}
+              uploading={uploadImage.isPending}
+              removingId={removingId}
+              onUpload={(files) => uploadImage.mutateAsync(files)}
+              onRemove={(id) => removeImage.mutateAsync(id)}
+            />
           </TabsContent>
         </Tabs>
       </CardContent>

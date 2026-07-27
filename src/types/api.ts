@@ -1816,11 +1816,27 @@ export interface ProductBarcodeHistoryEntry {
 }
 
 export interface ProductQrCodeRecord {
-  id: string
+  id: string | null
+  productId?: string
   payloadTemplate: string
   payloadResolved: string | null
   format: string
   pngUrl?: string | null
+  svgUrl?: string | null
+  updatedAt?: string | null
+}
+
+export interface PublicProductCard {
+  id: string
+  name: string
+  sku: string
+  barcode: string | null
+  brand: string | null
+  description: string | null
+  hsnSacCode: string | null
+  organizationName: string | null
+  imageUrl: string | null
+  publishedUrl: string
 }
 
 export interface ProductImageRecord {

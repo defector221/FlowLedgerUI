@@ -26,6 +26,39 @@ import {
 import type { UpdateOrganizationRequest } from '@/types/api'
 import { SectionCard, SettingSwitch, SettingsField, StickyActionBar, previewInvoiceNumber } from './settings-ui'
 
+const BATCH_ALLOCATION_STRATEGIES = [
+  {
+    value: 'FIFO',
+    label: 'FIFO',
+    title: 'First In, First Out',
+    description: 'Sell or issue the oldest received batches first. Best for most general inventory.',
+  },
+  {
+    value: 'FEFO',
+    label: 'FEFO',
+    title: 'First Expired, First Out',
+    description: 'Prioritize batches that expire soonest. Ideal for food, pharma, and perishables.',
+  },
+  {
+    value: 'LIFO',
+    label: 'LIFO',
+    title: 'Last In, First Out',
+    description: 'Use the newest received batches first. Useful when newer stock is preferred.',
+  },
+  {
+    value: 'HIGHEST_QUANTITY',
+    label: 'Highest quantity',
+    title: 'Highest available quantity',
+    description: 'Pick from the batch with the most stock remaining to reduce partial-batch picks.',
+  },
+  {
+    value: 'PREFERRED_WAREHOUSE',
+    label: 'Preferred warehouse',
+    title: 'Preferred warehouse first',
+    description: 'Prefer batches in the preferred/default warehouse, then fall back by receipt date.',
+  },
+] as const
+
 const orgSchema = z.object({
   name: z.string().min(1, 'Organization name is required'),
   legalName: z.string().optional(),
@@ -520,16 +553,37 @@ export function OrganizationSettingsPage() {
                   </SelectContent>
                 </Select>
               </SettingsField>
-              <SettingsField label="Batch Allocation Strategy" hint="Used by POS for batch-tracked products (FIFO, FEFO, etc.).">
+              <SettingsField
+                label="Batch Allocation Strategy"
+                hint="Controls which batch POS and sales pick first for batch-tracked products."
+              >
                 <Select
                   value={ops.allocationStrategy}
                   onValueChange={(value) => patchOps('allocationStrategy', value)}
                 >
-                  <SelectTrigger className={inputClass}>{ops.allocationStrategy}</SelectTrigger>
-                  <SelectContent>
-                    {['FIFO', 'FEFO', 'LIFO', 'HIGHEST_QUANTITY', 'PREFERRED_WAREHOUSE'].map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {value}
+                  <SelectTrigger className={inputClass}>
+                    {(() => {
+                      const selected =
+                        BATCH_ALLOCATION_STRATEGIES.find((item) => item.value === ops.allocationStrategy) ??
+                        BATCH_ALLOCATION_STRATEGIES[0]
+                      return (
+                        <span className="truncate text-left">
+                          <span className="font-medium">{selected.label}</span>
+                          <span className="text-slate-500"> — {selected.title}</span>
+                        </span>
+                      )
+                    })()}
+                  </SelectTrigger>
+                  <SelectContent className="max-w-[min(100vw-2rem,28rem)]">
+                    {BATCH_ALLOCATION_STRATEGIES.map((item) => (
+                      <SelectItem key={item.value} value={item.value} className="items-start py-3">
+                        <span className="flex flex-col gap-0.5 text-left">
+                          <span className="font-medium text-slate-900">
+                            {item.label}
+                            <span className="ml-1.5 font-normal text-slate-500">· {item.title}</span>
+                          </span>
+                          <span className="text-xs leading-relaxed text-slate-500">{item.description}</span>
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>

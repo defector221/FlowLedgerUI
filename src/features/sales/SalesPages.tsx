@@ -64,6 +64,7 @@ const loaders: Record<string, (params: PageParams) => Promise<PageResponse<Recor
   grn: (p) => purchaseApi.listGrn(p),
   'purchase-invoices': (p) => purchaseApi.listInvoices(p),
   'purchase-returns': (p) => purchaseApi.listReturns(p),
+  'debit-notes': (p) => purchaseApi.listDebitNotes(p),
   received: async (p) => {
     const rows = (await paymentApi.listReceived()) as unknown as Record<string, unknown>[]
     return { content: rows, page: p.page, size: p.size, totalElements: rows.length, totalPages: 1 }
@@ -85,6 +86,7 @@ function documentNumber(row: Record<string, unknown>) {
       row.challanNumber ??
       row.returnNumber ??
       row.creditNoteNumber ??
+      row.debitNoteNumber ??
       row.noteNumber ??
       '—',
   )
@@ -100,6 +102,7 @@ function documentDate(row: Record<string, unknown>) {
       row.receiptDate ??
       row.returnDate ??
       row.creditNoteDate ??
+      row.debitNoteDate ??
       row.noteDate ??
       '—',
   )
@@ -110,9 +113,13 @@ const writePermissionByEndpoint: Record<string, string> = {
   invoices: 'sales:write',
   orders: 'sales:write',
   challans: 'sales:write',
+  returns: 'sales:write',
+  'credit-notes': 'sales:write',
   'purchase-orders': 'purchases:write',
   grn: 'purchases:write',
   'purchase-invoices': 'purchases:write',
+  'purchase-returns': 'purchases:write',
+  'debit-notes': 'purchases:write',
   received: 'payments:write',
   'suppliers-payments': 'payments:write',
 }
@@ -122,9 +129,13 @@ const actionEndpoints = new Set([
   'invoices',
   'orders',
   'challans',
+  'returns',
+  'credit-notes',
   'purchase-orders',
   'grn',
   'purchase-invoices',
+  'purchase-returns',
+  'debit-notes',
 ])
 
 export function DocumentListPage({
@@ -384,6 +395,28 @@ export function DocumentListPage({
     }
   }
 
+  const confirmSalesReturn = async (id: string) => {
+    try {
+      await salesApi.confirmReturn(id)
+      await queryClient.invalidateQueries({ queryKey: ['returns'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
+      toast.success('Sales return confirmed')
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Unable to confirm sales return'))
+    }
+  }
+
+  const confirmPurchaseReturn = async (id: string) => {
+    try {
+      await purchaseApi.confirmReturn(id)
+      await queryClient.invalidateQueries({ queryKey: ['purchase-returns'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
+      toast.success('Purchase return confirmed')
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Unable to confirm purchase return'))
+    }
+  }
+
   const createPurchaseInvoiceFromGrn = async (id: string) => {
     try {
       const invoice = await purchaseApi.createInvoiceFromGrn(id, {
@@ -572,6 +605,31 @@ export function DocumentListPage({
                           <Link
                             className="font-medium text-teal-700 hover:underline"
                             to={`/payments/suppliers/${row.id}`}
+                          >
+                            {documentNumber(row)}
+                          </Link>
+                        ) : endpoint === 'returns' ? (
+                          <Link className="font-medium text-teal-700 hover:underline" to={`/sales/returns/${row.id}`}>
+                            {documentNumber(row)}
+                          </Link>
+                        ) : endpoint === 'credit-notes' ? (
+                          <Link
+                            className="font-medium text-teal-700 hover:underline"
+                            to={`/sales/credit-notes/${row.id}`}
+                          >
+                            {documentNumber(row)}
+                          </Link>
+                        ) : endpoint === 'purchase-returns' ? (
+                          <Link
+                            className="font-medium text-teal-700 hover:underline"
+                            to={`/purchases/returns/${row.id}`}
+                          >
+                            {documentNumber(row)}
+                          </Link>
+                        ) : endpoint === 'debit-notes' ? (
+                          <Link
+                            className="font-medium text-teal-700 hover:underline"
+                            to={`/purchases/debit-notes/${row.id}`}
                           >
                             {documentNumber(row)}
                           </Link>
@@ -788,6 +846,80 @@ export function DocumentListPage({
                               </Button>
                             )}
                           </div>
+                        </td>
+                      )}
+                      {endpoint === 'returns' && (
+                        <td className="p-3">
+                          <div className="flex flex-wrap gap-2">
+                            <Link
+                              className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              to={`/sales/returns/${row.id}`}
+                            >
+                              View
+                            </Link>
+                            {canWrite && status === 'DRAFT' && (
+                              <Button variant="outline" size="sm" onClick={() => confirmSalesReturn(String(row.id))}>
+                                Confirm
+                              </Button>
+                            )}
+                            {canWrite && status === 'CONFIRMED' && (
+                              <Link
+                                className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                to={`/sales/credit-notes/new?returnId=${row.id}&invoiceId=${row.salesInvoiceId ?? ''}&customerId=${row.customerId ?? ''}&amount=${row.grandTotal ?? 0}`}
+                              >
+                                Credit note
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                      {endpoint === 'credit-notes' && (
+                        <td className="p-3">
+                          <Link
+                            className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            to={`/sales/credit-notes/${row.id}`}
+                          >
+                            View
+                          </Link>
+                        </td>
+                      )}
+                      {endpoint === 'purchase-returns' && (
+                        <td className="p-3">
+                          <div className="flex flex-wrap gap-2">
+                            <Link
+                              className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              to={`/purchases/returns/${row.id}`}
+                            >
+                              View
+                            </Link>
+                            {canWrite && status === 'DRAFT' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => confirmPurchaseReturn(String(row.id))}
+                              >
+                                Confirm
+                              </Button>
+                            )}
+                            {canWrite && status === 'CONFIRMED' && (
+                              <Link
+                                className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                to={`/purchases/debit-notes/new?returnId=${row.id}&invoiceId=${row.purchaseInvoiceId ?? ''}&supplierId=${row.supplierId ?? ''}&amount=${row.grandTotal ?? 0}`}
+                              >
+                                Debit note
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                      {endpoint === 'debit-notes' && (
+                        <td className="p-3">
+                          <Link
+                            className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            to={`/purchases/debit-notes/${row.id}`}
+                          >
+                            View
+                          </Link>
                         </td>
                       )}
                     </tr>

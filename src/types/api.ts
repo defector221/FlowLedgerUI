@@ -2294,3 +2294,45 @@ export interface CreateExportJobRequest {
   module: ImportModuleCode
   format: ExportFormat
 }
+
+export type MarketplaceVisibility = 'PUBLIC' | 'PRIVATE' | 'INVITE_ONLY'
+
+export interface StoreCommerceProfile {
+  id: string
+  storeId: string
+  commerceEnabled: boolean
+  acceptOnlineOrders: boolean
+  supportsDelivery: boolean
+  supportsPickup: boolean
+  supportsClickCollect: boolean
+  supportsScanAndGo: boolean
+  publishedToMarketplace: boolean
+  publishProducts: boolean
+  publishInventory: boolean
+  publishPrices: boolean
+  visibility: MarketplaceVisibility
+  discoveryRadius?: number | null
+  status: string
+}
+
+export interface MerchantCommerceProfile {
+  organizationId: string
+  onboardingState: string
+  integration?: {
+    merchantType: string
+    connectorType: string
+    status: string
+    configurationJson?: string | null
+    healthStatus: string
+  }
+  capabilities?: Record<string, boolean>
+}
+
+export interface CommerceMembership {
+  id: string
+  customerId: string
+  organizationId: string
+  favoriteStoreId?: string | null
+  status: string
+  joinedAt: string
+}

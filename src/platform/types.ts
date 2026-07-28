@@ -15,6 +15,7 @@ export type PlatformModuleCode =
   | 'WAREHOUSE'
   | 'MANUFACTURING'
   | 'HR'
+  | 'COMMERCE'
 
 export type CapabilitiesResponse = {
   editionCode: string
@@ -97,6 +98,7 @@ export const RBAC_TO_PLATFORM: Record<string, PlatformModuleCode> = {
   reports: 'REPORTS',
   transport: 'TRANSPORT',
   retail: 'RETAIL',
+  commerce: 'COMMERCE',
   leads: 'CRM',
   marketing: 'CRM',
   templates: 'SETTINGS',

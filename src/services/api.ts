@@ -1883,3 +1883,27 @@ export const migrationApi = {
   downloadTemplate: (module: ImportModuleCode) =>
     api.get(`/migration/templates/${module}`, { responseType: 'blob' }),
 }
+
+export const commerceApi = {
+  merchant: {
+    profile: () => api.get('/commerce/merchant/profile').then((r) => unwrapApi<import('@/types/api').MerchantCommerceProfile>(r)),
+    updateCapabilities: (payload: Record<string, boolean>) =>
+      api.put('/commerce/merchant/capabilities', payload).then((r) => unwrapApi(r)),
+    updateIntegration: (payload: Record<string, unknown>) =>
+      api.put('/commerce/merchant/integration', payload).then((r) => unwrapApi(r)),
+  },
+  stores: {
+    get: (storeId: string) =>
+      api.get(`/commerce/stores/${storeId}/commerce`).then((r) => unwrapApi<import('@/types/api').StoreCommerceProfile>(r)),
+    update: (storeId: string, payload: Record<string, unknown>) =>
+      api.put(`/commerce/stores/${storeId}/commerce`, payload).then((r) => unwrapApi<import('@/types/api').StoreCommerceProfile>(r)),
+    publish: (storeId: string) =>
+      api.post(`/commerce/stores/${storeId}/publish`).then((r) => unwrapApi<{ storeId: string; productsPublished: number }>(r)),
+    unpublish: (storeId: string) =>
+      api.post(`/commerce/stores/${storeId}/unpublish`).then((r) => unwrapApi(r)),
+  },
+  memberships: {
+    list: (params?: { page?: number; size?: number }) =>
+      api.get('/commerce/memberships', { params }).then((r) => unwrapPageResponse<import('@/types/api').CommerceMembership>(r)),
+  },
+}

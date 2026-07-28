@@ -191,6 +191,7 @@ export const MODULE_PERMISSIONS = {
   accounting: 'accounting:read',
   transport: 'transport:read',
   retail: 'retail:read',
+  commerce: 'commerce:read',
   templates: 'sales:read',
   settings: 'org:read',
   billing: 'org:read',

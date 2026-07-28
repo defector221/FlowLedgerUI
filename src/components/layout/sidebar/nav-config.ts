@@ -24,6 +24,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   ShoppingCart,
   Sparkles,
   Store,
@@ -57,7 +58,7 @@ export type NavSection = {
   label: string
   icon: LucideIcon
   /** When set, entire section is gated (plus per-item modules). */
-  featureFlag?: 'ai' | 'retail' | 'transport'
+  featureFlag?: 'ai' | 'retail' | 'transport' | 'commerce'
   items: NavLeaf[]
 }
 
@@ -171,6 +172,24 @@ export const NAV_ENTRIES: NavEntry[] = [
           label: 'Opening Stock',
           icon: Package,
           module: 'inventory',
+        },
+      ],
+    },
+  },
+  {
+    type: 'section',
+    section: {
+      id: 'commerce',
+      label: 'Commerce',
+      icon: ShoppingBag,
+      featureFlag: 'commerce',
+      items: [
+        {
+          id: 'commerce-admin',
+          to: '/commerce/admin',
+          label: 'Commerce Settings',
+          icon: ShoppingBag,
+          module: 'commerce',
         },
       ],
     },

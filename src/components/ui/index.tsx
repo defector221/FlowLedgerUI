@@ -323,6 +323,7 @@ export const DialogContent = ({
 export const DialogTitle = DialogPrimitive.Title
 export const DialogDescription = DialogPrimitive.Description
 export const Select = SelectPrimitive.Root
+export const SelectValue = SelectPrimitive.Value
 export const SelectTrigger = ({
   className,
   children,

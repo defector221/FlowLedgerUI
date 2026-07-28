@@ -369,6 +369,7 @@ export function AppSidebar({
       if (section.featureFlag === 'ai' && !isPlatformModuleEnabled(capabilities, 'AI')) continue
       if (section.featureFlag === 'retail' && !isPlatformModuleEnabled(capabilities, 'RETAIL')) continue
       if (section.featureFlag === 'transport' && !isPlatformModuleEnabled(capabilities, 'TRANSPORT')) continue
+      if (section.featureFlag === 'commerce' && !isPlatformModuleEnabled(capabilities, 'COMMERCE')) continue
 
       const items = section.items.filter((item) => {
         if (!canAccessModule(item.module)) return false

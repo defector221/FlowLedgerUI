@@ -53,6 +53,7 @@ import {
 } from '@/features/marketing/CampaignPages'
 import { TaxAdminRoutes } from '@/features/tax/TaxAdminPages'
 import { CommerceAdminRoutes } from '@/features/commerce/CommerceAdminPages'
+import { CommerceFulfillmentRoutes } from '@/features/commerce/CommerceFulfillmentPages'
 import {
   OrganizationSettingsPage,
   ReportsPage,
@@ -463,6 +464,7 @@ export const router = createBrowserRouter([
       },
       { path: 'settings/tax/*', element: <TaxAdminRoutes /> },
       { path: 'commerce/admin/*', element: <CommerceAdminRoutes /> },
+      { path: 'commerce/fulfillment/*', element: <CommerceFulfillmentRoutes /> },
       { path: 'settings/tax-rates', element: <TaxRatesPage /> },
       { path: 'settings/units', element: <UnitsPage /> },
       { path: 'settings/reminder-rules', element: <ReminderRulesPage /> },

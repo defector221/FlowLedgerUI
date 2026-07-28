@@ -91,6 +91,7 @@ const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'inventory:read',
     'payments:read',
     'reports:read',
+    'commerce:read',
     'AI_CHAT',
   ],
   RETAIL_ADMIN: [
@@ -104,12 +105,31 @@ const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'inventory:read',
     'payments:read',
     'reports:read',
+    'commerce:read',
     'AI_CHAT',
   ],
   RETAIL_REGIONAL_MANAGER: ['retail:read', 'reports:read', 'sales:read', 'AI_CHAT'],
   BRANCH_MANAGER: ['sales:read', 'purchases:read', 'inventory:read', 'reports:read', 'retail:read'],
   WAREHOUSE_MANAGER: ['inventory:read', 'inventory:write', 'warehouses:read', 'warehouses:write', 'products:read'],
   REGIONAL_MANAGER: ['retail:read', 'reports:read', 'sales:read', 'inventory:read', 'AI_CHAT'],
+  COMMERCE_ADMIN: [
+    'commerce:read',
+    'commerce:write',
+    'retail:read',
+    'products:read',
+    'inventory:read',
+    'sales:read',
+    'reports:read',
+    'AI_CHAT',
+  ],
+  COMMERCE_STORE_MANAGER: [
+    'commerce:read',
+    'retail:read',
+    'products:read',
+    'inventory:read',
+    'sales:read',
+    'AI_CHAT',
+  ],
 }
 
 export function hasRole(roles: RoleCode[] | undefined, role: RoleCode): boolean {

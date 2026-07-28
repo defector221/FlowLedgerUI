@@ -28,6 +28,8 @@ export type RoleCode =
   | 'BRANCH_MANAGER'
   | 'WAREHOUSE_MANAGER'
   | 'REGIONAL_MANAGER'
+  | 'COMMERCE_ADMIN'
+  | 'COMMERCE_STORE_MANAGER'
 
 export interface UserResponse {
   id: string

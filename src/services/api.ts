@@ -1906,4 +1906,40 @@ export const commerceApi = {
     list: (params?: { page?: number; size?: number }) =>
       api.get('/commerce/memberships', { params }).then((r) => unwrapPageResponse<import('@/types/api').CommerceMembership>(r)),
   },
+  fulfillment: {
+    dashboard: (storeId: string) =>
+      api.get('/commerce/fulfillment/dashboard', { params: { storeId } }).then((r) => unwrapApi<{
+        pendingAcceptance: number
+        picking: number
+        packing: number
+        ready: number
+        delivery: number
+        pickup: number
+      }>(r)),
+    listOrders: (storeId: string, status?: string) =>
+      api.get('/commerce/fulfillment/orders', { params: { storeId, status } }).then((r) => unwrapApi<Array<{
+        id: string
+        commerceOrderId: string
+        orderNumber: string
+        status: string
+        subStatus?: string | null
+        fulfillmentType: string
+      }>>(r)),
+    accept: (fulfillmentOrderId: string) =>
+      api.post('/commerce/fulfillment/accept', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
+    startPicking: (fulfillmentOrderId: string, staffId?: string) =>
+      api.post('/commerce/picking/start', { fulfillmentOrderId, staffId }).then((r) => unwrapApi(r)),
+    completePicking: (fulfillmentOrderId: string) =>
+      api.post('/commerce/picking/complete', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
+    startPacking: (fulfillmentOrderId: string, staffId?: string) =>
+      api.post('/commerce/packing/start', { fulfillmentOrderId, staffId }).then((r) => unwrapApi(r)),
+    completePacking: (fulfillmentOrderId: string) =>
+      api.post('/commerce/packing/complete', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
+    verifyPickup: (fulfillmentOrderId: string) =>
+      api.post('/commerce/pickup/verify', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
+    dispatchDelivery: (fulfillmentOrderId: string) =>
+      api.post('/commerce/delivery/dispatch', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
+    markDelivered: (fulfillmentOrderId: string) =>
+      api.post('/commerce/delivery/delivered', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
+  },
 }

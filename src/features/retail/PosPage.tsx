@@ -772,7 +772,7 @@ export function PosPage() {
                 <button
                   key={product.id}
                   type="button"
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-white/5"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/5"
                   onClick={() =>
                     void addProduct({
                       productId: product.id,
@@ -782,7 +782,18 @@ export function PosPage() {
                     })
                   }
                 >
-                  <span className="min-w-0 truncate">
+                  {product.imageUrl ? (
+                    <img
+                      src={product.imageUrl}
+                      alt=""
+                      className="h-10 w-10 shrink-0 rounded-md object-cover bg-white/10"
+                    />
+                  ) : (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/10 text-[10px] text-slate-500">
+                      —
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate">
                     {product.name}
                     {product.sku ? <span className="ml-2 text-xs text-slate-500">{product.sku}</span> : null}
                   </span>
@@ -828,15 +839,28 @@ export function PosPage() {
                                 rate: Number(product.sellingPrice ?? 0),
                               })
                             }
-                            className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-left transition hover:border-teal-500/40 hover:bg-teal-500/10 disabled:opacity-50"
+                            className="flex gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-left transition hover:border-teal-500/40 hover:bg-teal-500/10 disabled:opacity-50"
                           >
-                            <p className="truncate font-medium text-white">{product.name}</p>
-                            <p className="mt-1 flex justify-between text-xs text-slate-400">
-                              <span className="font-mono">{product.barcode || product.sku}</span>
-                              <span className="font-mono text-teal-300">
-                                {Number(product.sellingPrice ?? 0).toFixed(2)}
+                            {product.imageUrl ? (
+                              <img
+                                src={product.imageUrl}
+                                alt=""
+                                className="h-12 w-12 shrink-0 rounded-lg object-cover bg-white/10"
+                              />
+                            ) : (
+                              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xs text-slate-500">
+                                —
                               </span>
-                            </p>
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <p className="truncate font-medium text-white">{product.name}</p>
+                              <p className="mt-1 flex justify-between text-xs text-slate-400">
+                                <span className="font-mono">{product.barcode || product.sku}</span>
+                                <span className="font-mono text-teal-300">
+                                  {Number(product.sellingPrice ?? 0).toFixed(2)}
+                                </span>
+                              </p>
+                            </span>
                           </button>
                         ))}
                   </div>

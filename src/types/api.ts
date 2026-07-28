@@ -383,6 +383,7 @@ export interface ProductResponse {
   active: boolean
   supplierCount?: number
   preferredSupplierName?: string | null
+  imageUrl?: string | null
 }
 
 export interface CreateSupplierCatalogItemRequest {

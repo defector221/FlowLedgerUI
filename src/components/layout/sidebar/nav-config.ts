@@ -377,9 +377,18 @@ export const NAV_ENTRIES: NavEntry[] = [
           keywords: ['period', 'year end', 'close books'],
         },
         {
+          id: 'fin-tax-engine',
+          to: '/settings/tax',
+          label: 'Tax Engine',
+          icon: Percent,
+          module: 'settings',
+          badge: 'NEW',
+          keywords: ['gst', 'vat', 'rules', 'categories', 'hsn'],
+        },
+        {
           id: 'fin-tax-rates',
           to: '/settings/tax-rates',
-          label: 'Tax Rates',
+          label: 'Tax Rates (Legacy)',
           icon: Percent,
           module: 'settings',
         },
@@ -523,7 +532,7 @@ export const NAV_ENTRIES: NavEntry[] = [
           keywords: ['edition', 'modules', 'features', 'license'],
         },
         { id: 'admin-users', to: '/settings/users', label: 'Team', icon: Users, module: 'users' },
-        { id: 'admin-tax', to: '/settings/tax-rates', label: 'Tax Rates', icon: Percent, module: 'settings' },
+        { id: 'admin-tax', to: '/settings/tax', label: 'Tax Engine', icon: Percent, module: 'settings' },
         { id: 'admin-units', to: '/settings/units', label: 'Units', icon: Package, module: 'settings' },
         { id: 'admin-templates', to: '/templates', label: 'Templates', icon: FileText, module: 'templates' },
         {

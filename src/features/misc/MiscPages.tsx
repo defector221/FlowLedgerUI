@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, Save, Trash2 } from 'lucide-react'
@@ -24,6 +24,7 @@ import {
   Table,
   Textarea,
 } from '@/components/ui'
+import { PaginationControls } from '@/components/ui/PaginationControls'
 
 import { documentPresets, getDocumentPreset } from '@/lib/unlayer-presets'
 import type { CreateInvoiceTemplateRequest, InvoiceTemplateConfig } from '@/types/api'
@@ -39,7 +40,13 @@ export function ReportsPage() {
     return d.toISOString().slice(0, 10)
   })
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10))
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(20)
   const [ran, setRan] = useState(false)
+
+  useEffect(() => {
+    setPage(0)
+  }, [report, from, to])
   const {
     data = [],
     refetch,
@@ -54,9 +61,20 @@ export function ReportsPage() {
 
   const reportMeta = REPORT_OPTIONS.find((r) => r.id === report) ?? REPORT_OPTIONS[0]
   const columns = data.length ? Object.keys(data[0]) : reportMeta.columns
+  const totalElements = data.length
+  const totalPages = Math.max(1, Math.ceil(totalElements / size))
+  const safePage = Math.min(page, totalPages - 1)
+  const pageRows = data.slice(safePage * size, safePage * size + size)
+
+  useEffect(() => {
+    if (page !== safePage) {
+      setPage(safePage)
+    }
+  }, [page, safePage])
 
   const run = async () => {
     try {
+      setPage(0)
       setRan(true)
       await refetch()
     } catch (err) {
@@ -153,37 +171,51 @@ export function ReportsPage() {
           ) : null}
 
           {data.length ? (
-            <div className="overflow-x-auto">
-              <Table>
-                <thead>
-                  <tr className="border-b border-slate-100 text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
-                    {columns.map((col) => (
-                      <th key={col} className={`px-5 py-3 font-semibold ${isNumericColumn(col) ? 'text-right' : ''}`}>
-                        {columnLabel(col)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.map((row, index) => (
-                    <tr key={index} className="border-b border-slate-50 text-[0.875rem] text-slate-800">
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <thead>
+                    <tr className="border-b border-slate-100 text-left text-[0.7rem] uppercase tracking-wide text-slate-500">
                       {columns.map((col) => (
-                        <td
-                          key={col}
-                          className={`px-5 py-3 ${isNumericColumn(col) ? 'text-right tabular-nums' : ''} ${
-                            col === 'quantity' || col === 'value' || col === 'outstanding' || col === 'grandTotal'
-                              ? 'font-medium'
-                              : ''
-                          }`}
-                        >
-                          {formatReportCell(col, row[col])}
-                        </td>
+                        <th key={col} className={`px-5 py-3 font-semibold ${isNumericColumn(col) ? 'text-right' : ''}`}>
+                          {columnLabel(col)}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {pageRows.map((row, index) => (
+                      <tr key={index} className="border-b border-slate-50 text-[0.875rem] text-slate-800">
+                        {columns.map((col) => (
+                          <td
+                            key={col}
+                            className={`px-5 py-3 ${isNumericColumn(col) ? 'text-right tabular-nums' : ''} ${
+                              col === 'quantity' || col === 'value' || col === 'outstanding' || col === 'grandTotal'
+                                ? 'font-medium'
+                                : ''
+                            }`}
+                          >
+                            {formatReportCell(col, row[col])}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+              <PaginationControls
+                page={safePage}
+                size={size}
+                totalElements={totalElements}
+                totalPages={totalPages}
+                busy={isFetching}
+                onPageChange={setPage}
+                onSizeChange={(next) => {
+                  setSize(next)
+                  setPage(0)
+                }}
+              />
+            </>
           ) : null}
         </CardContent>
       </Card>
@@ -980,6 +1012,15 @@ export function TaxRatesPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title="Tax rates" subtitle="Manage GST and other tax rates used on documents." />
+      <Card>
+        <CardContent className="p-4 text-sm text-slate-600">
+          This legacy screen is being replaced by the{' '}
+          <Link to="/settings/tax" className="font-medium text-slate-900 underline">
+            Tax Engine
+          </Link>{' '}
+          (categories, versioned rules, simulator). Existing rates continue to work during transition.
+        </CardContent>
+      </Card>
       <Card>
         <CardContent className="space-y-3 p-5">
           <div className="grid gap-3 sm:grid-cols-4">

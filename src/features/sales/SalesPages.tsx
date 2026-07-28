@@ -21,6 +21,7 @@ import {
   warehouseApi,
   type AiWorkflowApproval,
 } from '@/services/api'
+import { useDocumentTaxLines } from '@/features/tax/useDocumentTaxLines'
 import { getApiErrorMessage, notifyWorkflowApproval } from '@/lib/api-error'
 import { addDaysIso, defaultDueDate, todayIso } from '@/lib/dates'
 import { resolveDefaultWarehouseId } from '@/lib/warehouse'
@@ -985,19 +986,11 @@ function lineDiscount(line: Pick<Line, 'quantity' | 'rate' | 'discountPercent'>)
   return (lineGross(line) * (line.discountPercent || 0)) / 100
 }
 
-function lineTaxable(line: Pick<Line, 'quantity' | 'rate' | 'discountPercent'>) {
-  return lineGross(line) - lineDiscount(line)
-}
-
-function lineTaxAmount(line: Pick<Line, 'quantity' | 'rate' | 'discountPercent' | 'taxRate'>) {
-  return (lineTaxable(line) * (line.taxRate || 0)) / 100
-}
-
-function lineAmount(line: Pick<Line, 'quantity' | 'rate' | 'discountPercent' | 'taxRate'>) {
-  return lineTaxable(line) + lineTaxAmount(line)
-}
-
-function useLineItems(defaultRateKey: 'sellingPrice' | 'purchasePrice' = 'sellingPrice', supplierId?: string) {
+function useLineItems(
+  defaultRateKey: 'sellingPrice' | 'purchasePrice' = 'sellingPrice',
+  supplierId?: string,
+  taxContext?: { placeOfSupply?: string; taxInclusive?: boolean },
+) {
   const [lines, setLines] = useState<Line[]>([{ id: 1, ...defaultLine() }])
   const { data: allProducts = [], isLoading: loadingProducts } = useQuery({
     queryKey: ['products', 'document-lines'],
@@ -1061,10 +1054,14 @@ function useLineItems(defaultRateKey: 'sellingPrice' | 'purchasePrice' = 'sellin
       }),
     )
   }
+  const { data: org } = useQuery({ queryKey: ['organization', 'current'], queryFn: organizationApi.current })
+  const orgState = org?.stateCode?.trim() || '00'
+  const placeOfSupply = taxContext?.placeOfSupply?.trim() || orgState
+  const taxLines = useDocumentTaxLines(lines, orgState, placeOfSupply, taxContext?.taxInclusive ?? false)
   const validLines = () => lines.filter((line) => line.productId)
-  const subtotal = lines.reduce((sum, line) => sum + lineGross(line), 0)
-  const discountTotal = lines.reduce((sum, line) => sum + lineDiscount(line), 0)
-  const tax = lines.reduce((sum, line) => sum + lineTaxAmount(line), 0)
+  const subtotal = taxLines.documentTotals.subtotal
+  const discountTotal = taxLines.documentTotals.discount
+  const tax = taxLines.documentTotals.tax
   const replaceLines = (next: Omit<Line, 'id'>[]) => {
     setLines(
       next.length
@@ -1085,6 +1082,7 @@ function useLineItems(defaultRateKey: 'sellingPrice' | 'purchasePrice' = 'sellin
     subtotal,
     discountTotal,
     tax,
+    lineAmountFor: (line: Line) => taxLines.lineAmount(line.id),
     isLoadingProducts: loadingProducts || loadingCatalog,
   }
 }
@@ -1099,6 +1097,7 @@ function LineItemsEditor({
   onAdd,
   disabled = false,
   emptyMessage,
+  lineAmountFor,
 }: {
   lines: Line[]
   products: { id: string; name: string; itemType?: string; unitName?: string | null }[]
@@ -1109,6 +1108,7 @@ function LineItemsEditor({
   onAdd: () => void
   disabled?: boolean
   emptyMessage?: string
+  lineAmountFor?: (line: Line) => number
 }) {
   return (
     <Card>
@@ -1247,7 +1247,7 @@ function LineItemsEditor({
                       </Select>
                     </td>
                     <td className="p-2 text-right text-sm font-medium">
-                      <div>{currency(lineAmount(line))}</div>
+                      <div>{currency(lineAmountFor ? lineAmountFor(line) : 0)}</div>
                       {line.discountPercent > 0 && (
                         <div className="text-xs font-normal text-slate-500">−{currency(lineDiscount(line))} disc</div>
                       )}
@@ -1300,6 +1300,7 @@ export function CreateInvoicePage() {
     subtotal,
     discountTotal,
     tax,
+    lineAmountFor,
   } = useLineItems()
   const form = useForm({
     resolver: zodResolver(invoiceSchema),
@@ -1621,6 +1622,7 @@ export function CreateInvoicePage() {
             onPatch={patch}
             onRemove={removeLine}
             onAdd={addLine}
+            lineAmountFor={lineAmountFor}
           />
         </div>
         <div className="space-y-6">
@@ -1693,6 +1695,7 @@ export function CreateQuotationPage() {
     subtotal,
     discountTotal,
     tax,
+    lineAmountFor,
   } = useLineItems()
   const form = useForm({
     resolver: zodResolver(quotationSchema),
@@ -1790,6 +1793,7 @@ export function CreateQuotationPage() {
             onPatch={patch}
             onRemove={removeLine}
             onAdd={addLine}
+            lineAmountFor={lineAmountFor}
           />
         </div>
         <Card>
@@ -1849,6 +1853,7 @@ export function CreateSalesOrderPage() {
     subtotal,
     discountTotal,
     tax,
+    lineAmountFor,
   } = useLineItems()
   const form = useForm({
     resolver: zodResolver(salesOrderSchema),
@@ -1983,6 +1988,7 @@ export function CreateSalesOrderPage() {
             onPatch={patch}
             onRemove={removeLine}
             onAdd={addLine}
+            lineAmountFor={lineAmountFor}
           />
         </div>
         <Card>
@@ -2646,6 +2652,7 @@ export function CreatePurchaseOrderPage() {
     tax,
     replaceLines,
     isLoadingProducts,
+    lineAmountFor,
   } = useLineItems('purchasePrice', supplierId)
   const { data: suppliers = [] } = useQuery({
     queryKey: ['suppliers', 'po'],
@@ -2842,6 +2849,7 @@ export function CreatePurchaseOrderPage() {
             onAdd={addLine}
             disabled={!supplierId || isLoadingProducts}
             emptyMessage="This supplier has no active catalog items (products or services). Add pricing from the supplier or product detail page first."
+            lineAmountFor={lineAmountFor}
           />
         </div>
         <Card>

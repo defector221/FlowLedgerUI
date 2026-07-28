@@ -783,6 +783,145 @@ export const taxRateApi = {
   }) => api.post('/tax-rates', payload).then((r) => unwrapApi<TaxRate>(r)),
 }
 
+export type TaxCategory = {
+  id: string
+  code: string
+  name: string
+  description?: string | null
+  countryCode: string
+  active: boolean
+  systemDefined: boolean
+}
+
+export type TaxRule = {
+  id: string
+  taxCategoryId: string
+  taxType: TaxType
+  countryCode: string
+  stateCode?: string | null
+  cgstRate: number
+  sgstRate: number
+  igstRate: number
+  cessRate: number
+  effectiveFrom: string
+  effectiveTo?: string | null
+  inclusive: boolean
+  priority: number
+  reverseCharge: boolean
+  zeroRated: boolean
+  exempt: boolean
+  nilRated: boolean
+  active: boolean
+  versionLabel?: string | null
+  supersededBy?: string | null
+}
+
+export type TaxJurisdiction = {
+  id: string
+  country: string
+  state?: string | null
+  code: string
+  type: 'GST' | 'VAT' | 'SalesTax'
+  active: boolean
+}
+
+export type HsnSacCode = {
+  id: string
+  code: string
+  description?: string | null
+  type: 'HSN' | 'SAC'
+  active: boolean
+}
+
+export type TaxSettings = {
+  organizationId: string
+  defaultTaxCategoryId?: string | null
+  providerCode: 'IndiaGST' | 'EuropeVAT' | 'USSalesTax'
+  roundingScale: number
+  roundingMode: string
+}
+
+export type TaxCalculationResult = {
+  taxCategoryId?: string | null
+  taxCategoryCode?: string | null
+  taxRuleId?: string | null
+  taxRuleVersion?: string | null
+  taxableAmount: number
+  cgstAmount: number
+  sgstAmount: number
+  igstAmount: number
+  cessAmount: number
+  otherTaxAmount: number
+  lineTotal: number
+  interState: boolean
+  intraState: boolean
+}
+
+export type LegacyTaxCalculateResult = {
+  taxable: number
+  cgst: number
+  sgst: number
+  igst: number
+  otherTax: number
+  lineTotal: number
+}
+
+export const taxApi = {
+  calculate: (payload: {
+    organizationStateCode: string
+    placeOfSupplyStateCode: string
+    taxRate: number
+    taxInclusive: boolean
+    quantity: number
+    rate: number
+    discount?: number
+    taxType?: TaxType
+    splitStrategy?: SplitStrategy
+    cgstSharePercent?: number
+    sgstSharePercent?: number
+  }) => api.post('/tax/calculate', payload).then((r) => unwrapApi<LegacyTaxCalculateResult>(r)),
+  simulate: (payload: {
+    organizationStateCode: string
+    placeOfSupplyStateCode: string
+    countryCode?: string
+    effectiveDate?: string
+    line: {
+      quantity: number
+      rate: number
+      discount?: number
+      productId?: string
+      taxType?: TaxType
+      splitStrategy?: SplitStrategy
+      cgstSharePercent?: number
+      sgstSharePercent?: number
+    }
+  }) => api.post('/tax/simulate', payload).then((r) => unwrapApi<TaxCalculationResult>(r)),
+  listCategories: () => api.get('/tax/categories').then((r) => unwrapList<TaxCategory>(r)),
+  createCategory: (payload: { code: string; name: string; description?: string; countryCode: string; active?: boolean }) =>
+    api.post('/tax/categories', payload).then((r) => unwrapApi<TaxCategory>(r)),
+  updateCategory: (id: string, payload: { code: string; name: string; description?: string; countryCode: string; active?: boolean }) =>
+    api.put(`/tax/categories/${id}`, payload).then((r) => unwrapApi<TaxCategory>(r)),
+  listRules: (categoryId?: string) =>
+    api
+      .get('/tax/rules', { params: categoryId ? { categoryId } : undefined })
+      .then((r) => unwrapList<TaxRule>(r)),
+  createRule: (payload: Record<string, unknown>) =>
+    api.post('/tax/rules', payload).then((r) => unwrapApi<TaxRule>(r)),
+  listJurisdictions: () => api.get('/tax/jurisdictions').then((r) => unwrapList<TaxJurisdiction>(r)),
+  createJurisdiction: (payload: { country: string; state?: string; code: string; type: string; active?: boolean }) =>
+    api.post('/tax/jurisdictions', payload).then((r) => unwrapApi<TaxJurisdiction>(r)),
+  listHsnSac: () => api.get('/tax/hsn-sac').then((r) => unwrapList<HsnSacCode>(r)),
+  createHsnSac: (payload: { code: string; description?: string; type: 'HSN' | 'SAC'; active?: boolean }) =>
+    api.post('/tax/hsn-sac', payload).then((r) => unwrapApi<HsnSacCode>(r)),
+  getSettings: () => api.get('/tax/settings').then((r) => unwrapApi<TaxSettings>(r)),
+  updateSettings: (payload: Partial<TaxSettings>) =>
+    api.put('/tax/settings', payload).then((r) => unwrapApi<TaxSettings>(r)),
+  listAudit: (taxCategoryId?: string) =>
+    api
+      .get('/tax/audit', { params: taxCategoryId ? { taxCategoryId } : undefined })
+      .then((r) => unwrapList<Record<string, unknown>>(r)),
+}
+
 export type MarketingStep = {
   id?: string
   stepOrder?: number

@@ -7,6 +7,8 @@ import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from '
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { PublicProductPage } from '@/features/products/PublicProductPage'
+import { ProductsListPage } from '@/features/products/ProductsListPage'
+import { ProductDetailPage } from '@/features/products/ProductDetailPage'
 import { EntityDetailPage, EntityFormPage, EntityListPage } from '@/features/shared/EntityPages'
 import { InventoryPage, SimpleInventoryPage } from '@/features/inventory/InventoryPages'
 import { MobileScannerPage } from '@/features/inventory/MobileScannerPage'
@@ -113,10 +115,16 @@ const guarded = (element: ReactNode) => (
   </ProtectedRoute>
 )
 const entityRoutes = (kind: 'customers' | 'suppliers' | 'products' | 'categories' | 'warehouses') => [
-  { index: true, element: <EntityListPage kind={kind} /> },
+  {
+    index: true,
+    element: kind === 'products' ? <ProductsListPage /> : <EntityListPage kind={kind} />,
+  },
   { path: 'new', element: <EntityFormPage kind={kind} /> },
   { path: ':id/edit', element: <EntityFormPage kind={kind} /> },
-  { path: ':id', element: <EntityDetailPage kind={kind} /> },
+  {
+    path: ':id',
+    element: kind === 'products' ? <ProductDetailPage /> : <EntityDetailPage kind={kind} />,
+  },
 ]
 
 export const router = createBrowserRouter([

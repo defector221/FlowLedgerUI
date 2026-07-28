@@ -72,6 +72,7 @@ export function ProductIdentificationSection({ productId, canWrite }: { productI
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['products', productId, 'images'] })
+      await queryClient.invalidateQueries({ queryKey: ['products'] })
       toast.success('Image uploaded')
     },
     onError: (e) => toast.error(getApiErrorMessage(e)),
@@ -82,6 +83,7 @@ export function ProductIdentificationSection({ productId, canWrite }: { productI
     onMutate: (imageId) => setRemovingId(imageId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['products', productId, 'images'] })
+      await queryClient.invalidateQueries({ queryKey: ['products'] })
       toast.success('Image removed')
     },
     onError: (e) => toast.error(getApiErrorMessage(e)),

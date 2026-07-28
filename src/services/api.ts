@@ -1653,7 +1653,11 @@ export const productBarcodeApi = {
   history: (productId: string) =>
     api.get(`/products/${productId}/barcode-history`).then((r) => unwrapList<import('@/types/api').ProductBarcodeHistoryEntry>(r)),
   bulkGenerate: (payload: { productIds: string[] }) =>
-    api.post('/products/barcodes/bulk-generate', payload).then((r) => unwrapApi<{ jobId: string }>(r)),
+    api
+      .post('/products/barcodes/bulk-generate', payload)
+      .then((r) => unwrapApi<import('@/types/api').BulkBarcodeGenerateResult>(r)),
+  downloadSheet: (payload: { productIds: string[] }) =>
+    api.post('/products/barcodes/sheet', payload, { responseType: 'blob' }).then((r) => r.data as Blob),
   supplierCodes: (productId: string) =>
     api.get(`/products/${productId}/supplier-codes`).then((r) => unwrapList<import('@/types/api').SupplierCatalogItemResponse>(r)),
   qr: {
@@ -1679,8 +1683,8 @@ export const productBarcodeApi = {
     form.append('file', file)
     return api.post('/products/import/preview', form).then((r) => unwrapApi<{ jobId: string; preview: unknown[] }>(r))
   },
-  exportBarcodes: (params?: Record<string, string>) =>
-    api.get('/products/barcodes/export', { params, responseType: 'blob' }),
+  exportBarcodes: (payload?: { productIds?: string[]; format?: string }) =>
+    api.post('/products/barcodes/export', payload ?? {}, { responseType: 'blob' }).then((r) => r.data as Blob),
 }
 
 export const publicProductApi = {

@@ -96,12 +96,8 @@ export function InventoryPage() {
   })
   const stockRows = overviewPage?.content ?? []
 
+  const lowCount = lowStock.length
   const draftReservedTotal = stockRows.reduce((sum, row) => sum + qty(row.draftReserved), 0)
-  const lowCount = stockRows.filter((row) => {
-    const available = qty(row.available)
-    const min = qty(row.minimumStockLevel)
-    return min > 0 && available <= min
-  }).length
 
   const filtered = useMemo(() => {
     return stockRows.filter((row) => {

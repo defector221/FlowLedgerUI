@@ -1807,6 +1807,14 @@ export interface ProductBarcodeRecord {
   generated?: boolean
 }
 
+export interface BulkBarcodeGenerateResult {
+  requested: number
+  generated: number
+  skipped: number
+  failed: number
+  errors: string[]
+}
+
 export interface ProductBarcodeHistoryEntry {
   id: string
   oldBarcode: string | null

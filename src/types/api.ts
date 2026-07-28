@@ -2338,3 +2338,20 @@ export interface CommerceMembership {
   status: string
   joinedAt: string
 }
+
+export interface CommerceJob {
+  id: string
+  jobType: string
+  entityType: string
+  organizationId?: string | null
+  storeId?: string | null
+  entityId?: string | null
+  status: string
+  syncMode: string
+  lastError?: string | null
+  resultDetail?: string | null
+  attempts: number
+  scheduledAt?: string | null
+  completedAt?: string | null
+  createdAt?: string | null
+}

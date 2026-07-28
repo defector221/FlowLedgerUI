@@ -1929,16 +1929,51 @@ export const commerceApi = {
         ready: number
         delivery: number
         pickup: number
+        completed: number
       }>(r)),
-    listOrders: (storeId: string, status?: string) =>
-      api.get('/commerce/fulfillment/orders', { params: { storeId, status } }).then((r) => unwrapApi<Array<{
+    listOrders: (storeId: string, status?: string, fulfillmentTypes?: string) =>
+      api.get('/commerce/fulfillment/orders', { params: { storeId, status, fulfillmentTypes } }).then((r) => unwrapApi<Array<{
         id: string
         commerceOrderId: string
         orderNumber: string
         status: string
         subStatus?: string | null
         fulfillmentType: string
+        completedAt?: string | null
       }>>(r)),
+    getOrder: (fulfillmentOrderId: string) =>
+      api.get(`/commerce/fulfillment/orders/${fulfillmentOrderId}`).then((r) => unwrapApi<{
+        id: string
+        commerceOrderId: string
+        orderNumber: string
+        fulfillmentType: string
+        status: string
+        completedAt?: string | null
+        currency: string
+        grandTotal: number
+        erpSalesOrderId?: string | null
+        erpSalesOrderNumber?: string | null
+        erpInvoiceId?: string | null
+        erpInvoiceNumber?: string | null
+        lines: Array<{
+          id: string
+          productId: string
+          name: string
+          sku?: string | null
+          quantity: number
+          returnableQty: number
+          lineTotal: number
+        }>
+      }>(r)),
+    processReturn: (
+      fulfillmentOrderId: string,
+      payload: { notes?: string; lines: Array<{ orderLineId: string; quantity: number }> },
+    ) =>
+      api.post(`/commerce/fulfillment/orders/${fulfillmentOrderId}/returns`, payload).then((r) => unwrapApi<{
+        id: string
+        returnNumber: string
+        status: string
+      }>(r)),
     accept: (fulfillmentOrderId: string) =>
       api.post('/commerce/fulfillment/accept', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
     startPicking: (fulfillmentOrderId: string, staffId?: string) =>
@@ -1951,6 +1986,8 @@ export const commerceApi = {
       api.post('/commerce/packing/complete', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
     verifyPickup: (fulfillmentOrderId: string) =>
       api.post('/commerce/pickup/verify', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
+    verifyCollectCode: (token: string) =>
+      api.post('/commerce/pickup/collect/verify', { token }).then((r) => unwrapApi(r)),
     dispatchDelivery: (fulfillmentOrderId: string) =>
       api.post('/commerce/delivery/dispatch', { fulfillmentOrderId }).then((r) => unwrapApi(r)),
     markDelivered: (fulfillmentOrderId: string) =>

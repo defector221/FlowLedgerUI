@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Download, Plus, Trash2 } from 'lucide-react'
+import { Download, Link2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   aiApi,
@@ -2935,7 +2935,9 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
   const paymentType = form.watch('paymentType')
   const partyType = form.watch('partyType')
   const partyId = form.watch('partyId')
+  const paymentAmount = Number(form.watch('amount') ?? 0)
   const allocations = form.watch('allocations') ?? []
+
   const { data: customers = [] } = useQuery({
     queryKey: ['customers', 'payment'],
     queryFn: () => customerApi.listAll({ size: 100 }),
@@ -2946,49 +2948,101 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
     queryFn: () => supplierApi.listAll({ size: 100 }),
     enabled: partyType === 'SUPPLIER',
   })
-  const { data: salesInvoices = [] } = useQuery({
+  const { data: salesInvoices = [], isFetching: loadingSalesInvoices } = useQuery({
     queryKey: ['invoices', 'payment-alloc', partyId],
-    queryFn: () =>
-      salesApi.listInvoices({ ...(partyId ? { customerId: partyId } : {}), size: 200 }).then((p) => p.content),
-    enabled: paymentType === 'RECEIPT',
+    queryFn: () => salesApi.listInvoices({ customerId: partyId, size: 200 }).then((p) => p.content),
+    enabled: paymentType === 'RECEIPT' && !!partyId,
   })
-  const { data: purchaseInvoices = [] } = useQuery({
+  const { data: purchaseInvoices = [], isFetching: loadingPurchaseInvoices } = useQuery({
     queryKey: ['purchase-invoices', 'payment-alloc', partyId],
     queryFn: () => purchaseApi.listInvoices({ size: 200 }).then((p) => p.content),
-    enabled: paymentType === 'PAYMENT',
+    enabled: paymentType === 'PAYMENT' && !!partyId,
   })
 
-  const invoiceOptions =
-    paymentType === 'RECEIPT'
-      ? salesInvoices
-          .filter((inv) => Number(inv.outstandingAmount ?? 0) > 0)
-          .map((inv) => ({
-            id: inv.id,
-            label: `${inv.invoiceNumber} · due ${currency(Number(inv.outstandingAmount ?? 0))}`,
-            outstanding: Number(inv.outstandingAmount ?? 0),
-          }))
-      : purchaseInvoices
-          .filter((inv) => {
-            if (partyId && String(inv.supplierId) !== String(partyId)) return false
-            const due = Number(
-              (inv as { outstandingAmount?: number; outstanding?: number }).outstandingAmount ??
-                (inv as { outstanding?: number }).outstanding ??
-                0,
-            )
-            return due > 0
-          })
-          .map((inv) => {
-            const due = Number(
-              (inv as { outstandingAmount?: number; outstanding?: number }).outstandingAmount ??
-                (inv as { outstanding?: number }).outstanding ??
-                0,
-            )
-            return {
-              id: String(inv.id),
-              label: `${String(inv.invoiceNumber ?? inv.id)} · due ${currency(due)}`,
-              outstanding: due,
-            }
-          })
+  const outstandingInvoices = useMemo(() => {
+    if (paymentType === 'RECEIPT') {
+      return salesInvoices
+        .filter((inv) => Number(inv.outstandingAmount ?? 0) > 0)
+        .map((inv) => ({
+          id: inv.id,
+          number: inv.invoiceNumber,
+          date: inv.invoiceDate,
+          dueDate: inv.dueDate,
+          outstanding: Number(inv.outstandingAmount ?? 0),
+          grandTotal: Number(inv.grandTotal ?? 0),
+          path: `/sales/invoices/${inv.id}`,
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date))
+    }
+    return purchaseInvoices
+      .filter((inv) => {
+        if (partyId && String(inv.supplierId) !== String(partyId)) return false
+        const due = Number(
+          (inv as { outstandingAmount?: number; outstanding?: number }).outstandingAmount ??
+            (inv as { outstanding?: number }).outstanding ??
+            0,
+        )
+        return due > 0
+      })
+      .map((inv) => {
+        const due = Number(
+          (inv as { outstandingAmount?: number; outstanding?: number }).outstandingAmount ??
+            (inv as { outstanding?: number }).outstanding ??
+            0,
+        )
+        return {
+          id: String(inv.id),
+          number: String(inv.invoiceNumber ?? inv.id),
+          date: String((inv as { invoiceDate?: string }).invoiceDate ?? ''),
+          dueDate: (inv as { dueDate?: string | null }).dueDate ?? null,
+          outstanding: due,
+          grandTotal: Number((inv as { grandTotal?: number }).grandTotal ?? 0),
+          path: `/purchases/invoices/${inv.id}`,
+        }
+      })
+      .sort((a, b) => a.date.localeCompare(b.date))
+  }, [paymentType, partyId, salesInvoices, purchaseInvoices])
+
+  const allocatedTotal = useMemo(
+    () => allocations.reduce((sum, row) => sum + (row.documentId && row.amount > 0 ? row.amount : 0), 0),
+    [allocations],
+  )
+  const unallocatedTotal = Math.max(0, paymentAmount - allocatedTotal)
+  const loadingInvoices = paymentType === 'RECEIPT' ? loadingSalesInvoices : loadingPurchaseInvoices
+
+  const getAllocationAmount = (documentId: string) =>
+    allocations.find((row) => row.documentId === documentId)?.amount ?? 0
+
+  const setInvoiceAllocation = (documentId: string, amount: number) => {
+    const others = allocations.filter((row) => row.documentId !== documentId)
+    form.setValue('allocations', amount > 0 ? [...others, { documentId, amount }] : others)
+  }
+
+  const applyFullToInvoice = (documentId: string, outstanding: number) => {
+    const othersTotal = allocations
+      .filter((row) => row.documentId !== documentId)
+      .reduce((sum, row) => sum + (row.amount > 0 ? row.amount : 0), 0)
+    const room = Math.max(0, paymentAmount - othersTotal)
+    setInvoiceAllocation(documentId, Math.min(outstanding, room))
+  }
+
+  const autoAllocateOldestFirst = () => {
+    if (paymentAmount <= 0) {
+      toast.error('Enter a payment amount first')
+      return
+    }
+    let remaining = paymentAmount
+    const next: { documentId: string; amount: number }[] = []
+    for (const invoice of outstandingInvoices) {
+      if (remaining <= 0) break
+      const amount = Math.min(invoice.outstanding, remaining)
+      if (amount > 0) {
+        next.push({ documentId: invoice.id, amount })
+        remaining -= amount
+      }
+    }
+    form.setValue('allocations', next)
+  }
 
   const save = form.handleSubmit(async (values) => {
     try {
@@ -3000,8 +3054,8 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
           documentId: a.documentId,
           amount: a.amount,
         }))
-      const allocatedTotal = allocLines.reduce((sum, a) => sum + a.amount, 0)
-      if (allocatedTotal > values.amount) {
+      const allocTotal = allocLines.reduce((sum, a) => sum + a.amount, 0)
+      if (allocTotal > values.amount) {
         toast.error('Allocated total exceeds payment amount')
         return
       }
@@ -3037,35 +3091,51 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
       ? customers.map((c) => ({ id: c.id, label: customerLabel(c), party: c }))
       : suppliers.map((s) => ({ id: s.id, label: supplierLabel(s), party: s }))
 
-  const addAllocation = () => {
-    form.setValue('allocations', [...allocations, { documentId: '', amount: 0 }])
-  }
-
-  const updateAllocation = (index: number, patch: Partial<{ documentId: string; amount: number }>) => {
-    const next = allocations.map((row, i) => (i === index ? { ...row, ...patch } : row))
-    form.setValue('allocations', next)
-  }
-
-  const removeAllocation = (index: number) => {
-    form.setValue(
-      'allocations',
-      allocations.filter((_, i) => i !== index),
-    )
+  const resetParty = () => {
+    form.setValue('partyId', '')
+    form.setValue('allocations', [])
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex justify-between gap-3">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="page-title">
             {paymentType === 'RECEIPT' ? 'Record payment received' : 'Record supplier payment'}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">Capture payment details and optional invoice allocations.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Enter payment details, then apply all or part of it to open invoices. Any remainder stays unallocated.
+          </p>
         </div>
-        <Button onClick={save}>Save payment</Button>
+        <Button onClick={save} className="shrink-0">
+          Save payment
+        </Button>
       </div>
+
+      {paymentAmount > 0 || allocatedTotal > 0 ? (
+        <Card className="border-teal-100 bg-teal-50/40">
+          <CardContent className="grid gap-4 p-5 sm:grid-cols-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Payment amount</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-teal-950">{currency(paymentAmount)}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Allocated</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-teal-950">{currency(allocatedTotal)}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Unallocated</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-teal-950">{currency(unallocatedTotal)}</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card>
-        <CardContent className="grid gap-4 p-6 sm:grid-cols-2">
+        <CardHeader>
+          <h2 className="text-sm font-semibold text-slate-800">Payment details</h2>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Payment type</Label>
             <Select
@@ -3073,14 +3143,13 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
               onValueChange={(value) => {
                 form.setValue('paymentType', value as 'RECEIPT' | 'PAYMENT')
                 form.setValue('partyType', value === 'RECEIPT' ? 'CUSTOMER' : 'SUPPLIER')
-                form.setValue('partyId', '')
-                form.setValue('allocations', [])
+                resetParty()
               }}
             >
               <SelectTrigger>{form.watch('paymentType')}</SelectTrigger>
               <SelectContent>
-                <SelectItem value="RECEIPT">RECEIPT</SelectItem>
-                <SelectItem value="PAYMENT">PAYMENT</SelectItem>
+                <SelectItem value="RECEIPT">Receipt (from customer)</SelectItem>
+                <SelectItem value="PAYMENT">Payment (to supplier)</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -3090,20 +3159,25 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
               value={form.watch('partyType')}
               onValueChange={(value) => {
                 form.setValue('partyType', value as 'CUSTOMER' | 'SUPPLIER')
-                form.setValue('partyId', '')
-                form.setValue('allocations', [])
+                resetParty()
               }}
             >
               <SelectTrigger>{form.watch('partyType')}</SelectTrigger>
               <SelectContent>
-                <SelectItem value="CUSTOMER">CUSTOMER</SelectItem>
-                <SelectItem value="SUPPLIER">SUPPLIER</SelectItem>
+                <SelectItem value="CUSTOMER">Customer</SelectItem>
+                <SelectItem value="SUPPLIER">Supplier</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>{partyType === 'CUSTOMER' ? 'Customer' : 'Supplier'}</Label>
-            <Select value={form.watch('partyId')} onValueChange={(value) => form.setValue('partyId', value)}>
+            <Select
+              value={form.watch('partyId')}
+              onValueChange={(value) => {
+                form.setValue('partyId', value)
+                form.setValue('allocations', [])
+              }}
+            >
               <SelectTrigger className="h-auto min-h-10 py-2">
                 {(() => {
                   const selected = partyOptions.find((p) => p.id === form.watch('partyId'))
@@ -3118,11 +3192,14 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-slate-500">
+              Select a {partyType === 'CUSTOMER' ? 'customer' : 'supplier'} to load their open invoices below.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label>Amount</Label>
             <NumberInput
-              value={Number(form.watch('amount') ?? 0)}
+              value={paymentAmount}
               onValueChange={(value) => form.setValue('amount', value)}
             />
           </div>
@@ -3137,7 +3214,7 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
               <SelectContent>
                 {['CASH', 'BANK_TRANSFER', 'UPI', 'CHEQUE', 'CARD'].map((mode) => (
                   <SelectItem key={mode} value={mode}>
-                    {mode}
+                    {mode.replace(/_/g, ' ')}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -3145,59 +3222,125 @@ export function PaymentCreatePage({ defaultType = 'RECEIPT' }: { defaultType?: '
           </div>
           <div className="space-y-1.5">
             <Label>Reference number</Label>
-            <Input {...form.register('referenceNumber')} />
-          </div>
-          <div className="space-y-3 sm:col-span-2">
-            <div className="flex items-center justify-between gap-2">
-              <Label>Allocate to invoices (optional)</Label>
-              <Button type="button" variant="outline" size="sm" onClick={addAllocation}>
-                <Plus className="mr-1 h-3.5 w-3.5" />
-                Add line
-              </Button>
-            </div>
-            {allocations.length === 0 ? (
-              <p className="text-sm text-slate-500">No allocations — payment will remain unallocated.</p>
-            ) : (
-              <div className="space-y-2">
-                {allocations.map((row, index) => (
-                  <div key={index} className="grid gap-2 sm:grid-cols-[1fr_120px_auto]">
-                    <Select
-                      value={row.documentId || undefined}
-                      onValueChange={(value) => {
-                        const inv = invoiceOptions.find((o) => o.id === value)
-                        updateAllocation(index, {
-                          documentId: value,
-                          amount: Number(inv?.outstanding ?? row.amount ?? 0),
-                        })
-                      }}
-                    >
-                      <SelectTrigger>
-                        {invoiceOptions.find((o) => o.id === row.documentId)?.label ?? 'Select invoice'}
-                      </SelectTrigger>
-                      <SelectContent>
-                        {invoiceOptions.map((opt) => (
-                          <SelectItem key={opt.id} value={opt.id}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <NumberInput
-                      value={Number(row.amount ?? 0)}
-                      onValueChange={(value) => updateAllocation(index, { amount: value })}
-                    />
-                    <Button type="button" variant="outline" size="sm" onClick={() => removeAllocation(index)}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <Input {...form.register('referenceNumber')} placeholder="Cheque / UTR / receipt no." />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Notes</Label>
-            <Textarea {...form.register('notes')} />
+            <Textarea {...form.register('notes')} placeholder="Optional internal note" />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">
+              Open {paymentType === 'RECEIPT' ? 'sales' : 'purchase'} invoices
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Apply this payment to one or more invoices. Partial allocation is supported.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!partyId || !outstandingInvoices.length || paymentAmount <= 0}
+              onClick={autoAllocateOldestFirst}
+            >
+              Auto-allocate oldest first
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!allocations.length}
+              onClick={() => form.setValue('allocations', [])}
+            >
+              Clear allocations
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {!partyId ? (
+            <p className="px-5 py-12 text-center text-sm text-slate-500">
+              Select a {partyType === 'CUSTOMER' ? 'customer' : 'supplier'} above to view outstanding invoices.
+            </p>
+          ) : loadingInvoices ? (
+            <p className="px-5 py-12 text-center text-sm text-slate-500">Loading open invoices…</p>
+          ) : outstandingInvoices.length === 0 ? (
+            <p className="px-5 py-12 text-center text-sm text-slate-500">
+              No open invoices with outstanding balance for this {partyType === 'CUSTOMER' ? 'customer' : 'supplier'}.
+              You can still save the payment as unallocated.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <thead>
+                  <tr className="border-b bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                    <th className="p-3">Invoice</th>
+                    <th className="p-3">Date</th>
+                    <th className="p-3 text-right">Outstanding</th>
+                    <th className="p-3 text-right">Allocate</th>
+                    <th className="p-3 w-28" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {outstandingInvoices.map((invoice) => {
+                    const allocated = getAllocationAmount(invoice.id)
+                    return (
+                      <tr key={invoice.id} className="border-b text-sm">
+                        <td className="p-3">
+                          <Link
+                            to={invoice.path}
+                            className="inline-flex items-center gap-1 font-medium text-teal-700 hover:underline"
+                          >
+                            {invoice.number}
+                            <Link2 className="size-3.5 opacity-60" />
+                          </Link>
+                          {invoice.dueDate ? (
+                            <p className="mt-0.5 text-xs text-slate-500">Due {invoice.dueDate}</p>
+                          ) : null}
+                        </td>
+                        <td className="p-3 text-slate-600">{invoice.date || '—'}</td>
+                        <td className="p-3 text-right font-medium tabular-nums">{currency(invoice.outstanding)}</td>
+                        <td className="p-3">
+                          <NumberInput
+                            value={allocated}
+                            onValueChange={(value) => {
+                              const capped = Math.min(value, invoice.outstanding)
+                              const othersTotal = allocations
+                                .filter((row) => row.documentId !== invoice.id)
+                                .reduce((sum, row) => sum + (row.amount > 0 ? row.amount : 0), 0)
+                              const maxAllowed = Math.max(0, paymentAmount - othersTotal)
+                              setInvoiceAllocation(invoice.id, Math.min(capped, maxAllowed))
+                            }}
+                          />
+                        </td>
+                        <td className="p-3">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={paymentAmount <= 0}
+                            onClick={() => applyFullToInvoice(invoice.id, invoice.outstanding)}
+                          >
+                            Apply full
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </Table>
+            </div>
+          )}
+          {allocatedTotal > paymentAmount && paymentAmount > 0 ? (
+            <p className="border-t border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-700">
+              Allocated total exceeds payment amount. Reduce allocations before saving.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
     </div>

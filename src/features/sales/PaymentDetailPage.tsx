@@ -1,6 +1,18 @@
 import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  ArrowUpRight,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  Hash,
+  StickyNote,
+  UserRound,
+  Wallet,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   Badge,
@@ -16,17 +28,114 @@ import {
   Skeleton,
   Table,
 } from '@/components/ui'
+import { DocumentSummaryCard } from '@/components/documents/DocumentSummaryCard'
 import { customerApi, paymentApi, purchaseApi, salesApi, supplierApi } from '@/services/api'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { PageHeader } from '@/components/layout/PageChrome'
 import { currency, customerLabel, supplierLabel } from '@/lib/utils'
-import type { PaymentResponse } from '@/types/api'
+import type { PaymentAllocationResponse, PaymentResponse } from '@/types/api'
+
+function allocationDocumentPath(documentType: string, documentId: string) {
+  switch (documentType.toUpperCase()) {
+    case 'SALES_INVOICE':
+      return `/sales/invoices/${documentId}`
+    case 'PURCHASE_INVOICE':
+      return `/purchases/invoices/${documentId}`
+    default:
+      return null
+  }
+}
+
+function allocationDocumentLabel(documentType: string) {
+  switch (documentType.toUpperCase()) {
+    case 'SALES_INVOICE':
+      return 'Sales invoice'
+    case 'PURCHASE_INVOICE':
+      return 'Purchase invoice'
+    default:
+      return documentType.replace(/_/g, ' ')
+  }
+}
+
+function formatPaymentMode(mode?: string | null) {
+  if (!mode) return '—'
+  return mode
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function paymentStatusVariant(status?: string | null): 'default' | 'success' | 'warning' | 'danger' {
+  if (status === 'CANCELLED') return 'danger'
+  if (status === 'ACTIVE') return 'success'
+  return 'default'
+}
+
+function useAllocationDocuments(allocations: PaymentAllocationResponse[] | undefined) {
+  const unique = useMemo(() => {
+    const seen = new Set<string>()
+    return (allocations ?? []).filter((line) => {
+      const key = `${line.documentType}:${line.documentId}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [allocations])
+
+  const queries = useQueries({
+    queries: unique.map((line) => ({
+      queryKey: ['payment-allocation-doc', line.documentType, line.documentId],
+      queryFn: async () => {
+        if (line.documentType.toUpperCase() === 'SALES_INVOICE') {
+          const invoice = await salesApi.getInvoice(line.documentId)
+          return {
+            id: line.documentId,
+            type: line.documentType,
+            number: invoice.invoiceNumber,
+            path: allocationDocumentPath(line.documentType, line.documentId)!,
+          }
+        }
+        if (line.documentType.toUpperCase() === 'PURCHASE_INVOICE') {
+          const invoice = await purchaseApi.getInvoice(line.documentId)
+          return {
+            id: line.documentId,
+            type: line.documentType,
+            number: String(invoice.invoiceNumber ?? line.documentId),
+            path: allocationDocumentPath(line.documentType, line.documentId)!,
+          }
+        }
+        return {
+          id: line.documentId,
+          type: line.documentType,
+          number: line.documentId,
+          path: null as string | null,
+        }
+      },
+      enabled: !!line.documentId && !!allocationDocumentPath(line.documentType, line.documentId),
+      staleTime: 60_000,
+    })),
+  })
+
+  return useMemo(() => {
+    const map = new Map<string, { number: string; path: string | null }>()
+    for (const query of queries) {
+      if (query.data) {
+        map.set(`${query.data.type}:${query.data.id}`, {
+          number: query.data.number,
+          path: query.data.path,
+        })
+      }
+    }
+    return map
+  }, [queries])
+}
 
 export function PaymentDetailPage({ kind }: { kind: 'received' | 'suppliers' }) {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const listPath = kind === 'received' ? '/payments/received' : '/payments/suppliers'
+  const pageTitle = kind === 'received' ? 'Payment received' : 'Supplier payment'
   const { data, isLoading, error } = useQuery({
     queryKey: ['payment', id],
     queryFn: () => paymentApi.get(id),
@@ -56,6 +165,8 @@ export function PaymentDetailPage({ kind }: { kind: 'received' | 'suppliers' }) 
     queryFn: () => purchaseApi.listInvoices({ size: 200 }).then((p) => p.content),
     enabled: !!data && !isReceipt && Number(data.unallocatedAmount ?? 0) > 0,
   })
+
+  const allocationDocs = useAllocationDocuments(data?.allocations)
 
   const [documentId, setDocumentId] = useState('')
   const [allocAmount, setAllocAmount] = useState(0)
@@ -153,6 +264,7 @@ export function PaymentDetailPage({ kind }: { kind: 'received' | 'suppliers' }) 
       <div className="space-y-4">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-56 w-full" />
       </div>
     )
   }
@@ -160,7 +272,7 @@ export function PaymentDetailPage({ kind }: { kind: 'received' | 'suppliers' }) 
   if (error || !data) {
     return (
       <div className="space-y-3">
-        <PageHeader title="Payment" subtitle="Unable to load payment." />
+        <PageHeader title={pageTitle} subtitle="Unable to load payment." />
         <Button variant="outline" asChild>
           <Link to={listPath}>Back to list</Link>
         </Button>
@@ -173,14 +285,22 @@ export function PaymentDetailPage({ kind }: { kind: 'received' | 'suppliers' }) 
     : supplier
       ? supplierLabel(supplier)
       : data.customerId || data.supplierId || '—'
+  const partyPath = data.customerId
+    ? `/customers/${data.customerId}`
+    : data.supplierId
+      ? `/suppliers/${data.supplierId}`
+      : null
+  const amount = Number(data.amount ?? 0)
+  const allocated = Number(data.allocatedAmount ?? 0)
   const unallocated = Number(data.unallocatedAmount ?? 0)
   const cancelled = data.status === 'CANCELLED'
+  const allocationPercent = amount > 0 ? Math.min(100, Math.round((allocated / amount) * 100)) : 0
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={data.paymentNumber || 'Payment'}
-        subtitle={`${data.paymentType} · ${data.paymentDate}`}
+        title={data.paymentNumber || pageTitle}
+        subtitle={`${isReceipt ? 'Customer receipt' : 'Supplier payment'} · ${data.paymentDate}`}
         actions={
           <div className="flex gap-2">
             <Button variant="outline" asChild>
@@ -195,116 +315,238 @@ export function PaymentDetailPage({ kind }: { kind: 'received' | 'suppliers' }) 
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-800">Details</h2>
-              <Badge variant={cancelled ? 'danger' : 'neutral'}>{data.status}</Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2 text-sm">
-            <div>
-              <div className="text-xs text-slate-500">Party</div>
-              <div className="font-medium">{partyName}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Mode</div>
-              <div className="font-medium">{data.paymentMode}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Amount</div>
-              <div className="font-medium">{currency(Number(data.amount ?? 0))}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Allocated</div>
-              <div className="font-medium">{currency(Number(data.allocatedAmount ?? 0))}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Unallocated</div>
-              <div className="font-medium">{currency(unallocated)}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Reference</div>
-              <div className="font-medium">{data.transactionReference || '—'}</div>
-            </div>
-            {data.notes ? (
-              <div className="sm:col-span-2">
-                <div className="text-xs text-slate-500">Notes</div>
-                <div className="font-medium whitespace-pre-wrap">{data.notes}</div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,0.9fr)]">
+        <DocumentSummaryCard
+          title={pageTitle}
+          documentNumber={data.paymentNumber}
+          status={data.status ?? 'ACTIVE'}
+          statusVariant={paymentStatusVariant(data.status)}
+          fields={[
+            {
+              key: 'party',
+              label: isReceipt ? 'Customer' : 'Supplier',
+              icon: isReceipt ? UserRound : Building2,
+              iconTone: 'teal',
+              value: partyPath ? (
+                <Link to={partyPath} className="font-medium text-teal-700 hover:underline">
+                  {partyName}
+                </Link>
+              ) : (
+                partyName
+              ),
+            },
+            {
+              key: 'date',
+              label: 'Payment date',
+              icon: CalendarDays,
+              iconTone: 'blue',
+              value: data.paymentDate,
+            },
+            {
+              key: 'mode',
+              label: 'Payment mode',
+              icon: CreditCard,
+              iconTone: 'violet',
+              value: formatPaymentMode(data.paymentMode),
+            },
+            {
+              key: 'amount',
+              label: 'Amount received',
+              icon: Wallet,
+              iconTone: 'teal',
+              value: currency(amount),
+              detail: allocated > 0 ? `${currency(allocated)} allocated` : undefined,
+            },
+            {
+              key: 'reference',
+              label: 'Transaction reference',
+              icon: Hash,
+              iconTone: 'slate',
+              value: data.transactionReference || '—',
+            },
+            {
+              key: 'bank',
+              label: 'Bank reference',
+              icon: FileText,
+              iconTone: 'slate',
+              value: data.bankReference || '—',
+            },
+          ]}
+          notes={
+            data.notes ? (
+              <div className="flex gap-3 px-5 py-4 sm:px-6">
+                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700">
+                  <StickyNote className="size-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Notes</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{data.notes}</p>
+                </div>
               </div>
-            ) : null}
-          </CardContent>
-        </Card>
+            ) : undefined
+          }
+        />
 
-        {!cancelled && unallocated > 0 ? (
+        <div className="space-y-4">
           <Card>
             <CardHeader className="pb-2">
-              <h2 className="text-sm font-semibold text-slate-800">Allocate remainder</h2>
+              <h2 className="text-sm font-semibold text-slate-800">Allocation summary</h2>
+              <p className="mt-0.5 text-xs text-slate-500">How this payment is applied to open invoices.</p>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <Select
-                value={documentId || undefined}
-                onValueChange={(value) => {
-                  setDocumentId(value)
-                  const inv = invoiceOptions.find((o) => o.id === value)
-                  const max = Math.min(unallocated, inv?.outstanding ?? unallocated)
-                  setAllocAmount(max)
-                }}
-              >
-                <SelectTrigger>
-                  {invoiceOptions.find((o) => o.id === documentId)?.label ?? 'Select invoice'}
-                </SelectTrigger>
-                <SelectContent>
-                  {invoiceOptions.map((opt) => (
-                    <SelectItem key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <div className="space-y-1">
-                <div className="text-xs text-slate-500">Amount</div>
-                <NumberInput value={allocAmount} onValueChange={setAllocAmount} />
+            <CardContent className="space-y-4">
+              <div>
+                <div className="mb-2 flex items-center justify-between text-sm">
+                  <span className="text-slate-600">Allocated</span>
+                  <span className="font-semibold tabular-nums text-slate-900">
+                    {currency(allocated)} / {currency(amount)}
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full transition-all ${cancelled ? 'bg-slate-400' : 'bg-teal-600'}`}
+                    style={{ width: `${allocationPercent}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-slate-500">{allocationPercent}% of payment allocated</p>
               </div>
-              <Button disabled={busy || !documentId || allocAmount <= 0} onClick={allocate} className="w-full">
-                Allocate
-              </Button>
+
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
+                  <p className="text-xs text-slate-500">Allocated</p>
+                  <p className="mt-0.5 font-semibold tabular-nums text-slate-900">{currency(allocated)}</p>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
+                  <p className="text-xs text-slate-500">Unallocated</p>
+                  <p className="mt-0.5 font-semibold tabular-nums text-slate-900">{currency(unallocated)}</p>
+                </div>
+              </div>
+
+              {cancelled ? (
+                <p className="text-sm text-rose-700">Payment cancelled — allocations reversed.</p>
+              ) : unallocated <= 0 ? (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
+                  <CheckCircle2 className="size-4 shrink-0" />
+                  Fully allocated to invoices.
+                </div>
+              ) : (
+                <p className="text-sm text-amber-800">
+                  {currency(unallocated)} remains unallocated. Apply it to an open invoice below.
+                </p>
+              )}
             </CardContent>
           </Card>
-        ) : (
-          <Card>
-            <CardContent className="p-6 text-sm text-slate-500">
-              {cancelled ? 'Payment cancelled — no further allocation.' : 'Fully allocated.'}
-            </CardContent>
-          </Card>
-        )}
+
+          {!cancelled && unallocated > 0 ? (
+            <Card>
+              <CardHeader className="pb-2">
+                <h2 className="text-sm font-semibold text-slate-800">Allocate remainder</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Link the remaining balance to an open {isReceipt ? 'sales' : 'purchase'} invoice.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Select
+                  value={documentId || undefined}
+                  onValueChange={(value) => {
+                    setDocumentId(value)
+                    const inv = invoiceOptions.find((o) => o.id === value)
+                    const max = Math.min(unallocated, inv?.outstanding ?? unallocated)
+                    setAllocAmount(max)
+                  }}
+                >
+                  <SelectTrigger>
+                    {invoiceOptions.find((o) => o.id === documentId)?.label ?? 'Select invoice'}
+                  </SelectTrigger>
+                  <SelectContent>
+                    {invoiceOptions.length ? (
+                      invoiceOptions.map((opt) => (
+                        <SelectItem key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </SelectItem>
+                      ))
+                    ) : (
+                      <SelectItem value="__none__" disabled>
+                        No open invoices with outstanding balance
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-slate-600">Allocation amount</p>
+                  <NumberInput value={allocAmount} onValueChange={setAllocAmount} />
+                  <p className="text-xs text-slate-500">Maximum available: {currency(unallocated)}</p>
+                </div>
+                <Button disabled={busy || !documentId || allocAmount <= 0} onClick={allocate} className="w-full">
+                  Save allocation
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
       </div>
 
       <Card>
         <CardHeader className="pb-2">
-          <h2 className="text-sm font-semibold text-slate-800">Allocations</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">Invoice allocations</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Documents this payment has been applied to. Open a linked invoice to review the full transaction.
+            </p>
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           {(data.allocations?.length ?? 0) === 0 ? (
-            <p className="text-sm text-slate-500">No allocations yet.</p>
+            <p className="px-5 py-10 text-center text-sm text-slate-500">
+              No invoice allocations yet. Use <strong>Allocate remainder</strong> to link this payment to an open
+              invoice.
+            </p>
           ) : (
             <Table>
               <thead>
-                <tr className="border-b">
-                  <th className="p-3 text-xs text-slate-500">Document</th>
-                  <th className="p-3 text-xs text-slate-500">Type</th>
-                  <th className="p-3 text-xs text-slate-500 text-right">Amount</th>
+                <tr className="border-b bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <th className="p-3">Document</th>
+                  <th className="p-3">Type</th>
+                  <th className="p-3 text-right">Amount</th>
+                  <th className="p-3 w-12" aria-label="Open document" />
                 </tr>
               </thead>
               <tbody>
-                {data.allocations?.map((line) => (
-                  <tr key={line.id} className="border-b">
-                    <td className="p-3 font-mono text-xs">{line.documentId}</td>
-                    <td className="p-3 text-sm">{line.documentType}</td>
-                    <td className="p-3 text-right text-sm">{currency(Number(line.allocatedAmount ?? 0))}</td>
-                  </tr>
-                ))}
+                {data.allocations?.map((line) => {
+                  const doc = allocationDocs.get(`${line.documentType}:${line.documentId}`)
+                  const path = doc?.path ?? allocationDocumentPath(line.documentType, line.documentId)
+                  const label = doc?.number ?? line.documentId.slice(0, 8) + '…'
+                  return (
+                    <tr key={line.id} className="border-b text-sm">
+                      <td className="p-3">
+                        {path ? (
+                          <Link to={path} className="inline-flex items-center gap-1.5 font-medium text-teal-700 hover:underline">
+                            {label}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-slate-800">{label}</span>
+                        )}
+                        {!doc?.number ? (
+                          <p className="mt-0.5 font-mono text-[0.7rem] text-slate-400">{line.documentId}</p>
+                        ) : null}
+                      </td>
+                      <td className="p-3">
+                        <Badge variant="outline">{allocationDocumentLabel(line.documentType)}</Badge>
+                      </td>
+                      <td className="p-3 text-right font-medium tabular-nums">
+                        {currency(Number(line.allocatedAmount ?? 0))}
+                      </td>
+                      <td className="p-3 text-right">
+                        {path ? (
+                          <Button variant="ghost" size="icon" className="size-8 text-slate-500" asChild>
+                            <Link to={path} aria-label={`Open ${label}`}>
+                              <ArrowUpRight className="size-4" />
+                            </Link>
+                          </Button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </Table>
           )}

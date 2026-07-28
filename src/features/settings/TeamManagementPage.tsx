@@ -43,7 +43,11 @@ export function TeamManagementPage() {
   const [search, setSearch] = useState(searchParams.get('q') ?? '')
   const deferredSearch = useDeferredValue(search.trim().toLowerCase())
   const { data: users = [], isLoading } = useQuery({ queryKey: ['users'], queryFn: userApi.list })
-  const { data: roles = [] } = useQuery({ queryKey: ['roles'], queryFn: roleApi.list })
+  const { data: roles = [] } = useQuery({
+    queryKey: ['roles'],
+    queryFn: roleApi.list,
+    select: (all) => all.filter((role) => role.code !== 'SUPER_ADMIN'),
+  })
   const form = useForm({
     resolver: zodResolver(inviteSchema),
     defaultValues: { firstName: '', lastName: '', email: '', role: 'SALES_MANAGER' },

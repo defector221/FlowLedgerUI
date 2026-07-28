@@ -214,7 +214,11 @@ export function OnboardingPage() {
   const loadRoles = async () => {
     if (roles.length) return
     const data = await roleApi.list()
-    setRoles(data.map((r) => ({ code: r.code, name: r.name })))
+    setRoles(
+      data
+        .filter((r) => r.code !== 'SUPER_ADMIN')
+        .map((r) => ({ code: r.code, name: r.name })),
+    )
   }
 
   const next = () => setStep((current) => Math.min(current + 1, steps.length - 1))

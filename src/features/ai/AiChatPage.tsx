@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Bot, MessageSquarePlus, Mic, MicOff, Package, Receipt, Scale, Sparkles, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
-import { aiApi, type AiMessage } from '@/services/api'
+import { aiApi, type AiCitation, type AiMessage } from '@/services/api'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { cn } from '@/lib/utils'
 import { PageHeader } from '@/components/layout/PageChrome'
@@ -68,6 +68,7 @@ export function AiChatPage() {
   const [draft, setDraft] = useState('')
   const [agent, setAgent] = useState('ASK')
   const [lastConsulted, setLastConsulted] = useState<string[]>([])
+  const [lastCitations, setLastCitations] = useState<AiCitation[]>([])
   const [recording, setRecording] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -104,6 +105,7 @@ export function AiChatPage() {
       setConversationId(res.conversationId)
       setDraft('')
       setLastConsulted(res.consultedAgents ?? [])
+      setLastCitations(res.citations ?? [])
       void queryClient.invalidateQueries({ queryKey: ['ai-conversations'] })
       void queryClient.invalidateQueries({ queryKey: ['ai-messages', res.conversationId] })
     },
@@ -207,6 +209,7 @@ export function AiChatPage() {
                 setConversationId(undefined)
                 setDraft('')
                 setLastConsulted([])
+                setLastCitations([])
                 textareaRef.current?.focus()
               }}
             >
@@ -234,6 +237,8 @@ export function AiChatPage() {
                 onClick={() => {
                   setConversationId(c.id)
                   if (c.agentType) setAgent(c.agentType)
+                  setLastCitations([])
+                  setLastConsulted([])
                 }}
                 className={cn(
                   'group w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition-colors',
@@ -365,6 +370,22 @@ export function AiChatPage() {
                     className="rounded-full border border-teal-100 bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-800"
                   >
                     {a.replace(/_/g, ' ')}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {lastCitations.length && !chat.isPending ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Sources</span>
+                {lastCitations.map((c) => (
+                  <span
+                    key={`${c.documentId}-${c.chunkId ?? ''}-${c.title}`}
+                    title={c.excerpt || c.title}
+                    className="max-w-[14rem] truncate rounded-full border border-sky-100 bg-sky-50 px-2.5 py-0.5 text-[10px] font-medium text-sky-900"
+                  >
+                    {c.title}
+                    {c.docType ? ` · ${c.docType}` : ''}
                   </span>
                 ))}
               </div>

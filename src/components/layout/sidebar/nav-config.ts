@@ -36,6 +36,7 @@ import {
   Warehouse,
   Workflow,
   ArrowDownUp,
+  Zap,
 } from 'lucide-react'
 import type { MODULE_PERMISSIONS } from '@/lib/permissions'
 
@@ -482,8 +483,24 @@ export const NAV_ENTRIES: NavEntry[] = [
         {
           id: 'ai-workflows',
           to: '/ai/workflows',
-          label: 'Automation',
+          label: 'Workflows',
           icon: Workflow,
+          module: 'aiWorkflow',
+          feature: 'AUTOMATION',
+        },
+        {
+          id: 'ai-knowledge',
+          to: '/ai/knowledge',
+          label: 'Knowledge',
+          icon: BookOpen,
+          module: 'ai',
+          feature: 'ASSISTANT',
+        },
+        {
+          id: 'ai-automations',
+          to: '/ai/automations',
+          label: 'Automations',
+          icon: Zap,
           module: 'aiWorkflow',
           feature: 'AUTOMATION',
         },

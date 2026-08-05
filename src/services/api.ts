@@ -1577,6 +1577,15 @@ export type AiAgentInfo = {
   supportsCollaboration: boolean
 }
 
+export type AiCitation = {
+  documentId: string
+  chunkId?: string | null
+  title: string
+  docType?: string
+  excerpt?: string
+  score?: number | null
+}
+
 export type AiChatResponse = {
   conversationId: string
   messageId: string
@@ -1585,6 +1594,76 @@ export type AiChatResponse = {
   model: string
   latencyMs: number
   consultedAgents?: string[]
+  citations?: AiCitation[]
+}
+
+export type AiKnowledgeDocument = {
+  id: string
+  title: string
+  docType: string
+  content: string
+  chunkCount?: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type AiKnowledgeReindexResponse = {
+  documentsReindexed: number
+  message: string
+}
+
+export type AiAutomation = {
+  id: string
+  name: string
+  description?: string | null
+  triggerType: string
+  cronExpression?: string | null
+  eventType?: string | null
+  signalType: string
+  actionType: string
+  actionConfigJson?: string | null
+  dryRun: boolean
+  status: string
+  lastRunAt?: string | null
+  nextRunAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type AiAutomationRun = {
+  id: string
+  automationId: string
+  triggerSource: string
+  status: string
+  dryRun: boolean
+  signalCount: number
+  actionCount: number
+  summary?: string | null
+  errorMessage?: string | null
+  startedAt: string
+  finishedAt?: string | null
+}
+
+export type AiBudgetStatus = {
+  organizationId: string
+  dailyTokenLimit: number
+  tokensUsedToday: number
+  hardStop: boolean
+  exhausted: boolean
+  usageDate: string
+}
+
+export type AiDocumentExtractResponse = {
+  configured: boolean
+  message: string
+  result?: Record<string, unknown>
+}
+
+export type AiDocumentConfirmResponse = {
+  created: boolean
+  message: string
+  documentType?: string | null
+  draftDocumentId?: string | null
 }
 
 export type AiConversation = {
@@ -1743,6 +1822,64 @@ export const aiApi = {
     api
       .post(`/ai/workflow/approvals/${id}/reject`, remarks?.trim() ? { remarks: remarks.trim() } : {})
       .then((r) => unwrapApi<AiWorkflowApproval>(r)),
+  searchKnowledge: (q?: string) =>
+    api
+      .get('/ai/knowledge', { params: q?.trim() ? { q: q.trim() } : undefined })
+      .then((r) => unwrapApi<{ documents: AiKnowledgeDocument[] } | AiKnowledgeDocument[]>(r))
+      .then((data) => (Array.isArray(data) ? data : (data.documents ?? []))),
+  createKnowledge: (payload: { title: string; docType: string; content: string }) =>
+    api.post('/ai/knowledge', payload).then((r) => unwrapApi<AiKnowledgeDocument>(r)),
+  updateKnowledge: (id: string, payload: { title?: string; docType?: string; content?: string }) =>
+    api.put(`/ai/knowledge/${id}`, payload).then((r) => unwrapApi<AiKnowledgeDocument>(r)),
+  deleteKnowledge: (id: string) => api.delete(`/ai/knowledge/${id}`).then(() => undefined),
+  uploadKnowledge: (payload: { filename: string; contentBase64: string; docType?: string }) =>
+    api.post('/ai/knowledge/upload', payload).then((r) => unwrapApi<AiKnowledgeDocument>(r)),
+  reindexKnowledge: () =>
+    api.post('/ai/knowledge/reindex').then((r) => unwrapApi<AiKnowledgeReindexResponse>(r)),
+  listAutomations: () => api.get('/ai/automations').then((r) => unwrapList<AiAutomation>(r)),
+  createAutomation: (payload: {
+    name: string
+    description?: string
+    triggerType?: string
+    cronExpression?: string
+    eventType?: string
+    signalType: string
+    actionType: string
+    actionConfigJson?: string
+    dryRun?: boolean
+  }) => api.post('/ai/automations', payload).then((r) => unwrapApi<AiAutomation>(r)),
+  updateAutomation: (
+    id: string,
+    payload: {
+      name: string
+      description?: string
+      triggerType?: string
+      cronExpression?: string
+      eventType?: string
+      signalType: string
+      actionType: string
+      actionConfigJson?: string
+      dryRun?: boolean
+    },
+  ) => api.put(`/ai/automations/${id}`, payload).then((r) => unwrapApi<AiAutomation>(r)),
+  activateAutomation: (id: string) =>
+    api.post(`/ai/automations/${id}/activate`).then((r) => unwrapApi<AiAutomation>(r)),
+  pauseAutomation: (id: string) =>
+    api.post(`/ai/automations/${id}/pause`).then((r) => unwrapApi<AiAutomation>(r)),
+  runAutomation: (id: string) =>
+    api.post(`/ai/automations/${id}/run`).then((r) => unwrapApi<AiAutomationRun>(r)),
+  deleteAutomation: (id: string) => api.delete(`/ai/automations/${id}`).then(() => undefined),
+  automationRuns: (automationId?: string) =>
+    api
+      .get('/ai/automations/runs', { params: automationId ? { automationId } : undefined })
+      .then((r) => unwrapList<AiAutomationRun>(r)),
+  budgetStatus: () => api.get('/ai/budget').then((r) => unwrapApi<AiBudgetStatus>(r)),
+  documentExtract: (payload: { filename: string; contentBase64: string }) =>
+    api.post('/ai/workflow/document-extract', payload).then((r) => unwrapApi<AiDocumentExtractResponse>(r)),
+  documentConfirm: (payload: { documentType: string; draftFields: Record<string, unknown> }) =>
+    api
+      .post('/ai/workflow/document-confirm', payload)
+      .then((r) => unwrapApi<AiDocumentConfirmResponse>(r)),
 }
 
 export const cartApi = {

@@ -110,6 +110,8 @@ import { AiChatPage } from '@/features/ai/AiChatPage'
 import { AiRecommendationsPage } from '@/features/ai/AiRecommendationsPage'
 import { AiAnalyticsPage } from '@/features/ai/AiAnalyticsPage'
 import { AiWorkflowsPage } from '@/features/ai/AiWorkflowsPage'
+import { AiKnowledgePage } from '@/features/ai/AiKnowledgePage'
+import { AiAutomationsPage } from '@/features/ai/AiAutomationsPage'
 import { RequirePlatformFeature } from '@/platform'
 
 const guarded = (element: ReactNode) => (
@@ -501,6 +503,22 @@ export const router = createBrowserRouter([
         element: (
           <RequirePlatformFeature module="AI" feature="AUTOMATION" title="AI Automation">
             <AiWorkflowsPage />
+          </RequirePlatformFeature>
+        ),
+      },
+      {
+        path: 'ai/knowledge',
+        element: (
+          <RequirePlatformFeature module="AI" feature="ASSISTANT" title="AI Knowledge">
+            <AiKnowledgePage />
+          </RequirePlatformFeature>
+        ),
+      },
+      {
+        path: 'ai/automations',
+        element: (
+          <RequirePlatformFeature module="AI" feature="AUTOMATION" title="AI Automations">
+            <AiAutomationsPage />
           </RequirePlatformFeature>
         ),
       },

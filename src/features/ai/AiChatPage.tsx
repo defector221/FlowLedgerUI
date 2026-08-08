@@ -344,7 +344,7 @@ export function AiChatPage() {
                     {!user ? (
                       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-teal-700">
                         <Bot className="size-3" />
-                        FlowLedger AI
+                        Sankhya AI
                         {m.model ? (
                           <span className="font-normal normal-case tracking-normal text-slate-400">· {m.model}</span>
                         ) : null}

@@ -474,23 +474,24 @@ export function AppSidebar({
           {/* Header */}
           <div className={cn('mb-3 shrink-0', compact ? 'flex flex-col items-center gap-2' : 'space-y-3 px-1')}>
             <div className={cn('flex items-center', compact ? 'justify-center' : 'justify-between')}>
-              <IconTooltip label="FlowLedger" disabled={!compact}>
+              <IconTooltip label="Sankhya One" disabled={!compact}>
                 <Link
                   to="/"
                   onClick={onMobileClose}
-                  aria-label="FlowLedger"
+                  aria-label="Sankhya One"
                   className={cn(
                     'font-display font-semibold tracking-tight text-white',
                     compact ? 'grid size-10 place-items-center rounded-xl bg-white/5 text-sm' : 'text-xl',
                   )}
                 >
                   {compact ? (
-                    'FL'
+                    'SO'
                   ) : (
                     <>
-                      Flow
+                      Sankhya
                       <span className="bg-gradient-to-r from-teal-300 to-cyan-300 bg-clip-text text-transparent">
-                        Ledger
+                        {' '}
+                        One
                       </span>
                     </>
                   )}

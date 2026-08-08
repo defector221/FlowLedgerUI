@@ -336,7 +336,7 @@ export function ImportWizard({ readOnly, initialJob, onFinished }: ImportWizardP
           {!commitMutation.isSuccess && job.status !== 'RUNNING' && job.status !== 'QUEUED' ? (
             <Card>
               <CardContent className="space-y-4 p-6">
-                <SectionTitle title="Commit import" detail="This will write validated rows into FlowLedger." />
+                <SectionTitle title="Commit import" detail="This will write validated rows into Sankhya One." />
                 <p className="text-sm text-slate-600">
                   {job.totalRows.toLocaleString()} rows · {job.errorRows} errors · {job.successRows} ready
                 </p>

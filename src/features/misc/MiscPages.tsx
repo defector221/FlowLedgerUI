@@ -852,7 +852,7 @@ export function TemplateDesignerPage() {
                         invoiceNumber: { name: 'Invoice number', value: '{{invoiceNumber}}', sample: 'INV-001' },
                         customerName: { name: 'Customer name', value: '{{customerName}}', sample: 'Acme' },
                         grandTotal: { name: 'Grand total', value: '{{grandTotal}}', sample: '11,800.00' },
-                        organizationName: { name: 'Organization', value: '{{organizationName}}', sample: 'FlowLedger' },
+                        organizationName: { name: 'Organization', value: '{{organizationName}}', sample: 'Sankhya One' },
                         invoiceDate: { name: 'Invoice date', value: '{{invoiceDate}}', sample: '13-07-2026' },
                         notes: { name: 'Notes', value: '{{notes}}', sample: 'Thank you' },
                         terms: { name: 'Terms', value: '{{terms}}', sample: 'Net 15' },

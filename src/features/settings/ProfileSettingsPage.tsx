@@ -41,7 +41,7 @@ export function ProfileSettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Profile settings" subtitle="Your account details for this FlowLedger workspace." />
+      <PageHeader title="Profile settings" subtitle="Your account details for this Sankhya One workspace." />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Card className="border-slate-200/90 shadow-[var(--shadow-soft)]">

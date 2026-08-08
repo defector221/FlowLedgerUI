@@ -264,7 +264,7 @@ export const emailPresets: UnlayerPreset[] = [
               dividerBlock('u_content_divider_1'),
               textBlock(
                 'u_content_text_4',
-                '<p style="text-align:center;font-size:12px;color:#94a3b8;margin:0;">© FlowLedger · Professional GST billing for Indian businesses<br/>You received this because you enquired with us · {{email}}</p>',
+                '<p style="text-align:center;font-size:12px;color:#94a3b8;margin:0;">© Sankhya One · Professional GST billing for Indian businesses<br/>You received this because you enquired with us · {{email}}</p>',
                 { align: 'center' },
               ),
             ]),
@@ -396,7 +396,7 @@ export const emailPresets: UnlayerPreset[] = [
               dividerBlock('u_content_divider_1'),
               textBlock(
                 'u_content_text_3',
-                '<p style="text-align:center;font-size:12px;color:#94a3b8;">Accounts receivable · FlowLedger<br/>{{email}} · {{phone}}</p>',
+                '<p style="text-align:center;font-size:12px;color:#94a3b8;">Accounts receivable · Sankhya One<br/>{{email}} · {{phone}}</p>',
                 { align: 'center' },
               ),
             ]),

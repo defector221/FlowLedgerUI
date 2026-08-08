@@ -783,7 +783,7 @@ export function AiWorkflowsPage() {
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-950">
           <p className="font-medium">Multiple active workflows overlap</p>
           <p className="mt-1 text-amber-900/80">
-            For each document, FlowLedger applies the strictest matching workflow (most approval steps). Deactivate
+            For each document, Sankhya One applies the strictest matching workflow (most approval steps). Deactivate
             extras like “test” if you only want Seed’s Admin → Accountant path.
           </p>
         </div>

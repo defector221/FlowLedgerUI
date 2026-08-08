@@ -159,7 +159,7 @@ export function PosReceiptActions({ sale, store, storeName, customerName, gstin,
   const printRef = useRef<HTMLDivElement>(null)
   const bill = sale.billNumber || sale.id.slice(0, 8)
   const when = sale.completedAt ? new Date(sale.completedAt).toLocaleString('en-IN') : null
-  const displayStoreName = store?.name || storeName || 'FlowLedger POS'
+  const displayStoreName = store?.name || storeName || 'Sankhya One POS'
   const addressLines = formatStoreAddress(store)
   const gst = gstin?.trim() || null
   const legal = legalName?.trim() || null

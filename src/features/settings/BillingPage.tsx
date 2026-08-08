@@ -113,7 +113,7 @@ export function BillingPage() {
       amount: Math.round(Number(response.amount) * 100),
       currency: response.currency || 'INR',
       order_id: response.orderId,
-      name: 'FlowLedger',
+      name: 'Sankhya One',
       description: `${response.planCode} (${response.billingCycle})`,
       handler: async (payment: {
         razorpay_order_id: string

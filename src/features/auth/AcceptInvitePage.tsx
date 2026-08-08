@@ -53,7 +53,7 @@ export function AcceptInvitePage() {
       <Card className="w-full max-w-md">
         <CardContent className="p-7">
           <Link to="/" className="mb-8 block text-2xl font-semibold text-slate-950">
-            Flow<span className="text-teal-700">Ledger</span>
+            Sankhya<span className="text-teal-700"> One</span>
           </Link>
           <h1 className="text-xl font-semibold text-slate-900">Accept invitation</h1>
           <p className="mt-1 text-sm text-slate-500">

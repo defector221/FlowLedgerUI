@@ -75,7 +75,7 @@ export function GlobalAskButton() {
         variant="outline"
         className="cursor-pointer gap-1.5 border-teal-200 bg-teal-50/80 text-teal-800 hover:bg-teal-100 hover:text-teal-900"
         onClick={() => setOpen(true)}
-        aria-label="Ask FlowLedger AI"
+        aria-label="Ask Sankhya AI"
       >
         <Sparkles className="size-3.5" />
         <span className="hidden sm:inline">Ask AI</span>

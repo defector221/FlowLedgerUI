@@ -173,7 +173,7 @@ const capabilityFields: CapabilityField[] = [
   {
     key: 'supportsMarketplace',
     label: 'Marketplace',
-    description: 'List stores and products on the public FlowLedger marketplace.',
+    description: 'List stores and products on the public Sankhya One marketplace.',
     group: 'Channels',
   },
   {
@@ -346,7 +346,7 @@ function IntegrationPage() {
     <Card>
       <CardContent className="space-y-4 p-6">
         <p className="text-sm text-slate-600">
-          FlowLedger reads catalog, stock, and prices from your ERP connector. Use JSON configuration for partner-specific
+          Sankhya One reads catalog, stock, and prices from your ERP connector. Use JSON configuration for partner-specific
           endpoints or credentials.
         </p>
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">

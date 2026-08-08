@@ -123,7 +123,7 @@ export function PublicProductPage() {
           </Card>
         ) : null}
 
-        <p className="mt-6 text-center text-xs text-slate-400">Powered by FlowLedger</p>
+        <p className="mt-6 text-center text-xs text-slate-400">Powered by Sankhya One</p>
       </div>
     </div>
   )

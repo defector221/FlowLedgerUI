@@ -10,7 +10,7 @@ export function HelpPage() {
     <PageShell className="mx-auto max-w-4xl">
       <PageHeader
         title="Help & support"
-        subtitle="Find answers, shortcuts, and ways to get assistance with FlowLedger."
+        subtitle="Find answers, shortcuts, and ways to get assistance with Sankhya One."
       />
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -55,7 +55,7 @@ export function HelpPage() {
             </p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" asChild>
-                <a href="mailto:support@valiantxgroup.com?subject=FlowLedger%20help">
+                <a href="mailto:support@valiantxgroup.com?subject=Sankhya%20One%20help">
                   <Mail className="size-3.5" />
                   Email support
                 </a>
@@ -103,7 +103,7 @@ export function HelpPage() {
           <HelpLink
             to="/ai/chat"
             icon={Sparkles}
-            title="Ask FlowLedger AI"
+            title="Ask Sankhya AI"
             description="Get guided answers about invoices, inventory, and workflows."
           />
         </CardContent>

@@ -372,7 +372,7 @@ export function OnboardingPage() {
           <CardContent className="p-6">
             {step === 0 && (
               <div className="space-y-4 text-center">
-                <h1 className="text-2xl font-semibold text-slate-900">Welcome to FlowLedger</h1>
+                <h1 className="text-2xl font-semibold text-slate-900">Welcome to Sankhya One</h1>
                 <p className="text-sm text-slate-500">
                   Let's set up your business so you can start creating invoices and managing inventory.
                 </p>
@@ -647,7 +647,7 @@ export function OnboardingPage() {
             {step === 10 && (
               <div className="space-y-6 text-center">
                 <CheckCircle2 className="mx-auto size-12 text-teal-700" />
-                <h2 className="text-2xl font-semibold text-slate-900">Your FlowLedger workspace is ready</h2>
+                <h2 className="text-2xl font-semibold text-slate-900">Your Sankhya One workspace is ready</h2>
                 <div className="rounded-lg bg-slate-50 p-4 text-left text-sm text-slate-600">
                   <p>
                     <b>Organization:</b> {summary.organization}
@@ -689,7 +689,7 @@ export function OnboardingPage() {
 function LinkBrand() {
   return (
     <div className="text-2xl font-semibold text-slate-950">
-      Flow<span className="text-teal-700">Ledger</span>
+      Sankhya<span className="text-teal-700"> One</span>
     </div>
   )
 }

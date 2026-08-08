@@ -55,7 +55,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
       <Card className="relative w-full max-w-md border-white/60 bg-white/95 shadow-[0_24px_80px_rgb(2_6_23/0.35)]">
         <CardContent className="p-8">
           <Link to="/" className="font-display mb-8 block text-2xl font-semibold tracking-tight text-slate-950">
-            Flow<span className="bg-gradient-to-r from-teal-600 to-cyan-600 bg-clip-text text-transparent">Ledger</span>
+            Sankhya<span className="bg-gradient-to-r from-teal-600 to-cyan-600 bg-clip-text text-transparent"> One</span>
           </Link>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{subtitle}</p>
@@ -128,7 +128,7 @@ export function LoginPage() {
           {form.formState.isSubmitting ? 'Signing in…' : 'Sign in'}
         </Button>
         <p className="text-center text-sm text-slate-500">
-          New to FlowLedger?{' '}
+          New to Sankhya One?{' '}
           <Link className="text-teal-700 hover:underline" to="/register">
             Create organization
           </Link>
@@ -155,7 +155,7 @@ export function RegisterPage() {
     }
   })
   return (
-    <Shell title="Create your organization" subtitle="Start your FlowLedger workspace">
+    <Shell title="Create your organization" subtitle="Start your Sankhya One workspace">
       <form className="mt-6 space-y-4" onSubmit={submit}>
         <div className="space-y-1.5">
           <Label>Organization name</Label>

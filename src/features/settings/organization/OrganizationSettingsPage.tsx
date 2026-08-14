@@ -259,7 +259,6 @@ export function OrganizationSettingsPage() {
       )
       await organizationApi.update(payload)
       await refreshOrganization()
-      await queryClient.invalidateQueries({ queryKey: ['organization', 'current'] })
       form.reset(values)
       toast.success('Organization updated')
     } catch (error) {
@@ -306,7 +305,6 @@ export function OrganizationSettingsPage() {
       await organizationApi.uploadLogo(logoFile)
       setLogoFile(null)
       await refreshOrganization()
-      await queryClient.invalidateQueries({ queryKey: ['organization', 'current'] })
       await queryClient.invalidateQueries({ queryKey: ['organization', 'logo'] })
       toast.success('Logo updated')
     } catch (error) {

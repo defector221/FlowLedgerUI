@@ -21,6 +21,7 @@ type AuthValue = {
   activeOrganization: OrganizationAccessResponse | null
   organizations: OrganizationAccessResponse[]
   isLoading: boolean
+  selfServiceSignupEnabled: boolean
   login: (email: string, password: string) => Promise<void>
   register: (payload: {
     organizationName: string
@@ -30,6 +31,15 @@ type AuthValue = {
     lastName?: string
     phone?: string
   }) => Promise<void>
+  registerWithIam: (payload: {
+    organizationName: string
+    organizationSlug: string
+    email: string
+    displayName: string
+    acceptedTerms: boolean
+    captchaToken?: string
+    idempotencyKey?: string
+  }) => Promise<{ signupId: string; status: string; message: string }>
   logout: () => Promise<void>
   switchOrganization: (organizationId: string) => Promise<void>
   createOrganization: (organizationName: string) => Promise<void>
@@ -47,8 +57,8 @@ type AuthValue = {
 
 const AuthContext = createContext<AuthValue | null>(null)
 
-function applySession(payload: Parameters<typeof toAuthSession>[0], setCurrent: (session: AuthSession) => void) {
-  const next = toAuthSession(payload)
+function applySession(payload: Parameters<typeof toAuthSession>[0], setCurrent: (session: AuthSession) => void, authMode?: 'legacy' | 'iam') {
+  const next = toAuthSession(payload, authMode)
   setSession(next)
   setCurrent(next)
 }
@@ -57,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [session, setCurrent] = useState<AuthSession | null>(getSession)
   const [organization, setOrganization] = useState<OrganizationResponse | null>(null)
+  const [selfServiceSignupEnabled, setSelfServiceSignupEnabled] = useState(false)
 
   useEffect(() => {
     return onAuthSessionChange((next) => {
@@ -68,6 +79,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })
   }, [queryClient])
+
+  useEffect(() => {
+    let cancelled = false
+    authApi
+      .iamStatus()
+      .then((status) => {
+        if (!cancelled) setSelfServiceSignupEnabled(!!status.selfServiceSignupEnabled)
+      })
+      .catch(() => {
+        if (!cancelled) setSelfServiceSignupEnabled(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (session && !session.activeOrganization?.id) {
@@ -89,6 +115,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!session) setOrganization(null)
   }, [orgQuery.data, session])
 
+  // When IAM session is active, refresh membership list from IAM (not legacy multi-org table).
+  useEffect(() => {
+    if (!session || session.authMode !== 'iam') return
+    let cancelled = false
+    authApi
+      .iamOrganizations()
+      .then((organizations) => {
+        if (cancelled || !organizations?.length) return
+        const current = getSession()
+        if (!current || current.authMode !== 'iam') return
+        const active =
+          organizations.find((o) => o.id === current.activeOrganization?.id) ??
+          current.activeOrganization ??
+          organizations[0]
+        const next: AuthSession = { ...current, organizations, activeOrganization: active }
+        setSession(next)
+        setCurrent(next)
+      })
+      .catch(() => {
+        /* keep claim/refresh org list */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [session?.authMode, session?.user?.id])
+
   const clearTenantCache = useCallback(async () => {
     await queryClient.cancelQueries()
     queryClient.clear()
@@ -99,7 +151,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!organizationId) return
     const org = await organizationApi.current()
     setOrganization(org)
-    await queryClient.invalidateQueries({ queryKey: ['organization', 'current', organizationId] })
+    // Update cache in place — do not invalidate (that would refetch and double the GET).
+    queryClient.setQueryData(['organization', 'current', organizationId], org)
   }, [queryClient, session])
 
   const login = async (email: string, password: string) => {
@@ -119,13 +172,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applySession(result, setCurrent)
   }
 
+  const registerWithIam = async (payload: {
+    organizationName: string
+    organizationSlug: string
+    email: string
+    displayName: string
+    acceptedTerms: boolean
+    captchaToken?: string
+    idempotencyKey?: string
+  }) => {
+    if (!selfServiceSignupEnabled) {
+      throw new Error('Self-service signup is disabled')
+    }
+    return authApi.iamSignup(
+      {
+        email: payload.email,
+        displayName: payload.displayName,
+        organizationName: payload.organizationName,
+        organizationSlug: payload.organizationSlug,
+        acceptedTerms: payload.acceptedTerms,
+        captchaToken: payload.captchaToken,
+      },
+      payload.idempotencyKey,
+    )
+  }
+
   const switchOrganization = async (organizationId: string) => {
-    const result = await authApi.switchOrganization(organizationId)
+    const result =
+      session?.authMode === 'iam'
+        ? await authApi.iamSwitchOrganization(organizationId)
+        : await authApi.switchOrganization(organizationId)
     await clearTenantCache()
-    applySession(result, setCurrent)
+    applySession(result, setCurrent, session?.authMode === 'iam' ? 'iam' : 'legacy')
   }
 
   const createOrganization = async (organizationName: string) => {
+    if (session?.authMode === 'iam' && !selfServiceSignupEnabled) {
+      throw new Error('Organization creation is invite-only while Sankhya IAM is enabled')
+    }
     const result = await authApi.createOrganization(organizationName)
     await clearTenantCache()
     applySession(result, setCurrent)
@@ -133,7 +217,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     try {
-      if (session?.refreshToken) await authApi.logout(session.refreshToken)
+      if (session?.authMode === 'iam') {
+        const { logoutUrl } = await authApi.iamLogoutUrl()
+        setSession(null)
+        setCurrent(null)
+        setOrganization(null)
+        await clearTenantCache()
+        if (logoutUrl) {
+          window.location.assign(logoutUrl)
+          return
+        }
+      } else if (session?.refreshToken) {
+        await authApi.logout(session.refreshToken)
+      }
     } finally {
       setSession(null)
       setCurrent(null)
@@ -151,8 +247,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeOrganization,
       organizations: session?.organizations ?? [],
       isLoading: !!session && orgQuery.isLoading,
+      selfServiceSignupEnabled,
       login,
       register,
+      registerWithIam,
       logout,
       switchOrganization,
       createOrganization,
@@ -168,7 +266,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       needsOnboarding:
         !!session && !!organization && !organization.onboardingCompleted && hasRole(roles, 'ORGANIZATION_ADMIN'),
     }),
-    [session, organization, activeOrganization, orgQuery.isLoading, roles, clearTenantCache, refreshOrganization],
+    [
+      session,
+      organization,
+      activeOrganization,
+      orgQuery.isLoading,
+      roles,
+      clearTenantCache,
+      refreshOrganization,
+      selfServiceSignupEnabled,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

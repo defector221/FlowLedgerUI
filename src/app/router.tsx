@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { OnboardingGuard, ProtectedRoute, RequireRole } from '@/features/auth/auth'
 import { AcceptInvitePage } from '@/features/auth/AcceptInvitePage'
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from '@/features/auth/AuthPages'
+import { IamCompletePage } from '@/features/auth/IamCompletePage'
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { PublicProductPage } from '@/features/products/PublicProductPage'
@@ -134,6 +135,7 @@ const entityRoutes = (kind: 'customers' | 'suppliers' | 'products' | 'categories
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/auth/iam/complete', element: <IamCompletePage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },

@@ -16,11 +16,20 @@ import {
 
 export function OrganizationSwitcher({ variant = 'default' }: { variant?: 'default' | 'sidebar' }) {
   const navigate = useNavigate()
-  const { activeOrganization, organizations, switchOrganization, createOrganization } = useAuth()
+  const {
+    session,
+    activeOrganization,
+    organizations,
+    switchOrganization,
+    createOrganization,
+    selfServiceSignupEnabled,
+  } = useAuth()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const sidebar = variant === 'sidebar'
+  const iamMode = session?.authMode === 'iam'
+  const canCreateOrg = !iamMode || selfServiceSignupEnabled
 
   if (!activeOrganization) return null
 
@@ -53,10 +62,12 @@ export function OrganizationSwitcher({ variant = 'default' }: { variant?: 'defau
     return (
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         {content}
-        <Button variant="ghost" size="sm" className="shrink-0 px-2 sm:px-3" onClick={() => setCreating(true)}>
-          <Plus className="size-4" />
-          <span className="hidden sm:inline">New org</span>
-        </Button>
+        {canCreateOrg ? (
+          <Button variant="ghost" size="sm" className="shrink-0 px-2 sm:px-3" onClick={() => setCreating(true)}>
+            <Plus className="size-4" />
+            <span className="hidden sm:inline">New org</span>
+          </Button>
+        ) : null}
       </div>
     )
   }
@@ -100,14 +111,25 @@ export function OrganizationSwitcher({ variant = 'default' }: { variant?: 'defau
               )}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setCreating(true)}>
-            <Plus className="size-4 shrink-0" />
-            <span>Create new organization</span>
-          </DropdownMenuItem>
+          {canCreateOrg ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setCreating(true)}>
+                <Plus className="size-4 shrink-0" />
+                <span>Create new organization</span>
+              </DropdownMenuItem>
+            </>
+          ) : (
+            <>
+              <DropdownMenuSeparator />
+              <p className="px-3 py-2 text-xs leading-relaxed text-slate-500">
+                New organizations are invite-only. Ask an admin to invite you.
+              </p>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {creating && (
+      {creating && canCreateOrg && (
         <form
           className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center"
           onSubmit={async (event) => {

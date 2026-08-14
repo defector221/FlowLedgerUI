@@ -125,6 +125,65 @@ export const authApi = {
     api.post('/auth/switch-organization', { organizationId }).then((r) => unwrapApi<LoginResponse>(r)),
   createOrganization: (organizationName: string) =>
     api.post('/auth/create-organization', { organizationName }).then((r) => unwrapApi<LoginResponse>(r)),
+  iamStatus: () =>
+    api.get('/auth/iam/status').then((r) =>
+      unwrapApi<{
+        enabled: boolean
+        productCode: string
+        authMode?: string
+        selfServiceSignupEnabled?: boolean
+      }>(r),
+    ),
+  iamLoginUrl: () =>
+    api.get('/auth/iam/login-url', { withCredentials: true }).then((r) => unwrapApi<{ loginUrl: string }>(r)),
+  iamClaim: (code: string) =>
+    api.post('/auth/iam/claim', { code }, { withCredentials: true }).then((r) => unwrapApi<LoginResponse>(r)),
+  iamRefresh: () =>
+    api.post('/auth/iam/refresh', {}, { withCredentials: true }).then((r) => unwrapApi<LoginResponse>(r)),
+  iamLogoutUrl: () =>
+    api.get('/auth/iam/logout-url', { withCredentials: true }).then((r) => unwrapApi<{ logoutUrl: string }>(r)),
+  iamOrganizations: () =>
+    api
+      .get('/auth/iam/organizations', { withCredentials: true })
+      .then((r) => unwrapApi<import('@/types/api').OrganizationAccessResponse[]>(r)),
+  iamSwitchOrganization: (organizationId: string) =>
+    api
+      .post(`/auth/iam/organizations/${organizationId}/switch`, {}, { withCredentials: true })
+      .then((r) => unwrapApi<LoginResponse>(r)),
+  iamSignup: (
+    payload: {
+      email: string
+      displayName: string
+      organizationName: string
+      organizationSlug: string
+      acceptedTerms: boolean
+      captchaToken?: string
+    },
+    idempotencyKey?: string,
+  ) =>
+    api
+      .post('/auth/iam/signup', payload, {
+        withCredentials: true,
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      })
+      .then((r) => unwrapApi<{ signupId: string; status: string; message: string }>(r)),
+  iamAvailability: (type: 'ORGANIZATION_SLUG' | 'EMAIL' | 'USERNAME', value: string) =>
+    api
+      .get('/auth/iam/availability', { params: { type, value }, withCredentials: true })
+      .then((r) =>
+        unwrapApi<{
+          type: string
+          value: string
+          available: boolean
+          definite: boolean
+          checkedVia: string
+          bloomMaybeTaken: boolean
+        }>(r),
+      ),
+  iamAvailabilityProbe: (type: 'ORGANIZATION_SLUG' | 'EMAIL' | 'USERNAME', value: string) =>
+    api
+      .get('/auth/iam/availability/probe', { params: { type, value }, withCredentials: true })
+      .then((r) => unwrapApi<{ type: string; value: string; maybeTaken: boolean }>(r)),
 }
 
 export const organizationApi = {

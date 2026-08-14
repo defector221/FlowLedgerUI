@@ -10,6 +10,7 @@ export type AuthSession = {
   user: UserResponse
   activeOrganization: OrganizationAccessResponse
   organizations: OrganizationAccessResponse[]
+  authMode?: 'legacy' | 'iam'
 }
 
 type SessionListener = (session: AuthSession | null) => void
@@ -42,10 +43,23 @@ const PUBLIC_AUTH_PATHS = [
   '/auth/reset-password',
   '/auth/invitation',
   '/auth/accept-invitation',
+  '/auth/iam/status',
+  '/auth/iam/login-url',
+  '/auth/iam/claim',
+  '/auth/iam/refresh',
+  '/auth/iam/logout-url',
   '/public/',
 ]
 
-const PUBLIC_APP_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/accept-invite', '/p']
+const PUBLIC_APP_PATHS = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/accept-invite',
+  '/auth/iam/complete',
+  '/p',
+]
 
 function isPublicAuthUrl(url?: string) {
   if (!url) return false
@@ -59,15 +73,16 @@ function isPublicAppPath(pathname: string) {
 export const isValidAuthSession = (value: unknown): value is AuthSession => {
   if (!value || typeof value !== 'object') return false
   const session = value as Partial<AuthSession>
-  return !!(
-    typeof session.accessToken === 'string' &&
-    typeof session.refreshToken === 'string' &&
-    session.user &&
+  const hasUserOrg =
+    !!session.user &&
     typeof session.user.id === 'string' &&
-    session.activeOrganization &&
+    !!session.activeOrganization &&
     typeof session.activeOrganization.id === 'string' &&
     Array.isArray(session.organizations)
-  )
+  if (!hasUserOrg) return false
+  // IAM BFF session cookie mode — access/refresh tokens are never sent to the browser.
+  if (session.authMode === 'iam') return true
+  return typeof session.accessToken === 'string' && typeof session.refreshToken === 'string'
 }
 
 export const getSession = (): AuthSession | null => {
@@ -90,13 +105,17 @@ export const setSession = (session: AuthSession | null) => {
   notifySessionListeners(session)
 }
 
-export const toAuthSession = (payload: LoginResponse): AuthSession => ({
-  accessToken: payload.accessToken,
-  refreshToken: payload.refreshToken,
-  user: payload.user,
-  activeOrganization: payload.activeOrganization,
-  organizations: payload.organizations,
-})
+export const toAuthSession = (payload: LoginResponse, authMode?: 'legacy' | 'iam'): AuthSession => {
+  const mode = authMode ?? (payload.accessToken ? 'legacy' : 'iam')
+  return {
+    accessToken: payload.accessToken || '',
+    refreshToken: payload.refreshToken || '',
+    user: payload.user,
+    activeOrganization: payload.activeOrganization,
+    organizations: payload.organizations,
+    authMode: mode,
+  }
+}
 
 let forcingLogout = false
 
@@ -143,6 +162,7 @@ function resolveApiBaseUrl(): string {
 
 export const api = axios.create({
   baseURL: resolveApiBaseUrl(),
+  withCredentials: true,
 })
 
 function readJwtExpSeconds(token: string): number | null {
@@ -167,19 +187,33 @@ function accessTokenNeedsRefresh(token: string | undefined, skewSeconds = 60): b
 let refreshing: Promise<string | null> | null = null
 
 async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = getSession()?.refreshToken
-  if (!refreshToken) return null
+  const session = getSession()
+  if (!session) return null
   try {
+    if (session.authMode === 'iam') {
+      const response = await axios.post(
+        `${api.defaults.baseURL}/auth/iam/refresh`,
+        {},
+        { headers: { 'Content-Type': 'application/json' }, timeout: 15_000, withCredentials: true },
+      )
+      const payload = unwrapApi<LoginResponse>(response)
+      if (!payload?.user || !payload?.activeOrganization) return null
+      const next = toAuthSession(payload, 'iam')
+      if (!isValidAuthSession(next)) return null
+      setSession(next)
+      return 'cookie'
+    }
+    if (!session.refreshToken) return null
     const response = await axios.post(
       `${api.defaults.baseURL}/auth/refresh`,
-      { refreshToken },
+      { refreshToken: session.refreshToken },
       { headers: { 'Content-Type': 'application/json' }, timeout: 15_000 },
     )
     const payload = unwrapApi<LoginResponse>(response)
     if (!payload?.accessToken || !payload?.refreshToken || !payload?.user || !payload?.activeOrganization) {
       return null
     }
-    const next = toAuthSession(payload)
+    const next = toAuthSession(payload, 'legacy')
     if (!isValidAuthSession(next)) return null
     setSession(next)
     return next.accessToken
@@ -200,7 +234,15 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   if (isPublicAuthUrl(config.url)) return config
 
   let session = getSession()
-  if (!session?.accessToken) return config
+  if (!session) return config
+
+  // IAM mode: credentials/cookie only — never attach Keycloak Bearer from the browser.
+  if (session.authMode === 'iam') {
+    config.withCredentials = true
+    return config
+  }
+
+  if (!session.accessToken) return config
 
   // Proactively refresh before the access token expires to avoid noisy 401s.
   if (accessTokenNeedsRefresh(session.accessToken) && session.refreshToken) {
@@ -238,7 +280,7 @@ api.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    if (!getSession()?.refreshToken) {
+    if (!getSession()?.authMode && !getSession()?.refreshToken) {
       forceLogoutToLogin('session_expired')
       return Promise.reject(error)
     }
@@ -248,6 +290,11 @@ api.interceptors.response.use(
     if (!token) {
       forceLogoutToLogin('session_expired')
       return Promise.reject(error)
+    }
+
+    if (getSession()?.authMode === 'iam') {
+      request.withCredentials = true
+      return api(request)
     }
 
     request.headers.Authorization = `Bearer ${token}`
